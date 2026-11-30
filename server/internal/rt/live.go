@@ -176,6 +176,25 @@ func (l *Live) fetchOnce() error {
 	return nil
 }
 
+// Gesehen liefert den letzten Halt (Index in stops), an dem der Feed die Fahrt schon beobachtet hat, -1 = noch keinen.
+// Der gtfs.de-Feed meldet Verspätungen nur für schon passierte Halte und schätzt dazu den Endhalt; diese Schätzung
+// zählt nicht als Beobachtung. Zuordnung wie in Delays.
+func (t *Trip) Gesehen(stops []string) int {
+	last, j := -1, 0
+	for i, s := range stops {
+		for k := j; k < len(t.Upd); k++ {
+			if t.Upd[k].StopID == s {
+				j = k + 1
+				if !t.Upd[k].Skipped && (t.Upd[k].HasArr || t.Upd[k].HasDep) && !(k == len(t.Upd)-1 && i == len(stops)-1) {
+					last = i
+				}
+				break
+			}
+		}
+	}
+	return last
+}
+
 // Delays überträgt die Prognose einer Fahrt auf ihre Halte (stops = stop_ids ohne Präfix in Fahrtreihenfolge):
 // arr[i]/dep[i] sind die Verspätungen in Sekunden, known[i] ob es für Halt i eine Angabe gibt (auch fortgeschrieben),
 // skipped[i] ob der Halt entfällt. Angaben werden der Reihe nach den Halten zugeordnet; vor der ersten Angabe

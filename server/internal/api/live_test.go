@@ -63,6 +63,19 @@ func TestDepartures(t *testing.T) {
 	if b := postTo(s, "/v1/departures", `{"stops":["A"],"time":"2026-10-28T08:03:00+01:00"}`).Body.String(); !strings.Contains(b, `"t1"`) {
 		t.Errorf("verspätete Fahrt fehlt: %s", b)
 	}
+	// Nachlauf (D-55): an A beobachtet → bis 1 min nach der Prognose 08:05; ohne Echtzeit (t2) bis 2 min nach Plan 08:30
+	for zeit, want := range map[string]bool{"08:05:50": true, "08:06:30": false} {
+		b := postTo(s, "/v1/departures", `{"stops":["A"],"time":"2026-10-28T`+zeit+`+01:00"}`).Body.String()
+		if strings.Contains(b, `"t1"`) != want {
+			t.Errorf("%s: t1 erwartet %v: %s", zeit, want, b)
+		}
+	}
+	for zeit, want := range map[string]bool{"08:31:30": true, "08:32:30": false} {
+		b := postTo(s, "/v1/departures", `{"stops":["A"],"time":"2026-10-28T`+zeit+`+01:00"}`).Body.String()
+		if strings.Contains(b, `"t2"`) != want {
+			t.Errorf("%s: t2 erwartet %v: %s", zeit, want, b)
+		}
+	}
 	for _, bad := range []string{`{"stops":[]}`, `{"stops":["A"],"n":99}`, `{"stops":["A"],"x":1}`} {
 		if c := postTo(s, "/v1/departures", bad).Code; c != 400 {
 			t.Errorf("%s: Code %d", bad, c)

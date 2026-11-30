@@ -720,3 +720,18 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
 - Server-Last: eine Anfrage je 10 s und Client ist RAPTOR (< 50 ms) plus Zugangswege über Valhalla; die Echtzeit holt der
   Server ohnehin höchstens alle 30 s (rt.Live MinAge) und nur bei Anfragen, also keine Mehrlast beim Feed.
 - Status: umgesetzt (App 0.2.21).
+
+## D-55 Abfahrten nicht zu früh ausblenden (30.11.)
+- Betreiber 30.11.: An mehreren Haltestellen (z. B. Ehrenmal/Lousberg) stand der Bus sichtbar vor dem Halt, die App zeigte
+  die Abfahrt aber schon nicht mehr.
+- Ursache (live geprüft 30.11. an Ehrenmal/Lousberg, Elisenbrunnen, Ponttor, Bushof, Kaiserplatz): `/v1/departures` warf
+  eine Abfahrt weg, sobald die erwartete Zeit eine Sekunde vorbei war (3B: Prognose 12:24:13, ab 12:24:14 weg; ohne
+  Echtzeit genau zur Planzeit). Der gtfs.de-Feed liefert nur Verspätungen (`delay`, kein `time`) für schon passierte Halte
+  plus eine Schätzung für den Endhalt; dazwischen schreibt der Server die letzte Beobachtung fort. Die ist oft Minuten alt
+  (Linie 47: letzte Beobachtung 12:17:56 in Laurensberg, um 12:27 noch kein neuer Halt). Wird der Bus seitdem langsamer,
+  liegt die Prognose vor seiner Ankunft.
+- Lösung: Nachlauf nach der erwarteten Abfahrt. Fahrt mit Echtzeit, aber noch nicht an diesem Halt oder danach beobachtet
+  (`rt.Trip.Gesehen`; die Endhalt-Schätzung zählt nicht): bis 5 min; schon dort oder danach beobachtet: 1 min; ohne
+  Echtzeit: 2 min nach Plan. Ausgefallene Fahrten mit Prognose bleiben wie bisher sichtbar.
+- App: liegt die erwartete Zeit über 1 min zurück, steht „überfällig“ statt „jetzt“ (ältere Apps zeigen „jetzt“, API unverändert).
+- Status: umgesetzt (routing-core 0.1.58, App 0.2.21).

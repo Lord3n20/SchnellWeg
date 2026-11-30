@@ -103,3 +103,27 @@ func TestDelays(t *testing.T) {
 		t.Fatalf("known %v skipped %v", known, skipped)
 	}
 }
+
+func TestGesehen(t *testing.T) {
+	stops := []string{"s1", "s2", "s3", "s4", "s5"}
+	tr := &Trip{Upd: []StopUpd{
+		{StopID: "s1", DepDel: 30, HasDep: true},
+		{StopID: "s2", ArrDelay: 60, HasArr: true},
+		{StopID: "s5", ArrDelay: 60, HasArr: true}, // Schätzung für den Endhalt
+	}}
+	if g := tr.Gesehen(stops); g != 1 {
+		t.Fatalf("gesehen %d, erwartet 1", g)
+	}
+	if g := (&Trip{}).Gesehen(stops); g != -1 {
+		t.Fatalf("ohne Angaben %d", g)
+	}
+	// Die letzte Angabe zählt nur am Endhalt als Schätzung, sonst als Beobachtung
+	tr.Upd = append(tr.Upd[:2], StopUpd{StopID: "s4", HasDep: true}, StopUpd{StopID: "s5", HasArr: true})
+	if g := tr.Gesehen(stops); g != 3 {
+		t.Fatalf("gesehen %d, erwartet 3", g)
+	}
+	tr.Upd = tr.Upd[:3]
+	if g := tr.Gesehen(stops); g != 3 {
+		t.Fatalf("ohne Endhalt-Schätzung %d, erwartet 3", g)
+	}
+}
