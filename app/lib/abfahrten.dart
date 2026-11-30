@@ -23,6 +23,8 @@ List<Halt> bahnsteigeVon(Halt h, Iterable<Halt> umgebung) {
 
 String wannText(DateTime t, DateTime jetzt) {
   final min = t.difference(jetzt).inSeconds / 60;
+  // Der Server zeigt Abfahrten noch eine Weile nach der Prognose (D-55): der Bus kann noch kommen
+  if (min < -1) return 'überfällig';
   if (min < 0.5) return 'jetzt';
   if (min < 60) return 'in ${min.round()} min';
   return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';

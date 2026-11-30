@@ -1,6 +1,7 @@
 // Startseite nach docs/app-ui.md: Von/Nach, Karte, Haltestellen in der Nähe mit nächster Abfahrt.
 // Abfahrten werden nur abgefragt, solange die Seite sichtbar ist (alle 30 s, kein Hintergrund-Polling; auch nicht,
 // solange eine Unterseite sie verdeckt).
+// Mit Ziel und „jetzt“ rechnet sie alle 10 s still neu, ob es einen schnelleren Weg gibt, auch unter Unterseiten (D-54).
 // Ziel per Suche oder durch Antippen der Karte; eine angetippte Haltestelle (Karte oder Liste) öffnet ihre Abfahrten. Mit gewähltem Ziel zeigt die Seite statt der Haltestellen kurze Zusammenfassungen der Verbindungen.
 import 'dart:async';
 
@@ -36,6 +37,7 @@ import 'zugang.dart';
 import 'ziel.dart';
 
 const _takt = Duration(seconds: 30);
+const _routenTakt = Duration(seconds: 10); // schnellsten Weg auffrischen (D-54)
 
 /// Meldet der Startseite, wann eine Unterseite sie verdeckt (dann ruht der Abfahrten-Takt); Dialoge zählen nicht.
 final seitenBeobachter = RouteObserver<PageRoute<dynamic>>();
@@ -118,6 +120,12 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
   TempoProfil _tempo = TempoProfil('entspannt', 'fuss', standardKmh); // bis tempo.json gelesen ist
   List<(Korporation, double, Verbindung?)>? _vorschlaege; // Bummelrunde ohne Ziel: nächste Häuser mit schnellstem Weg
   bool _vorschlaegeLaufen = false;
+  Timer? _routenTimer; // läuft, solange die App vorne ist; rechnet nur mit Ziel und „jetzt“
+  int _ladeNr = 0; // nur die jüngste Routenanfrage zählt
+  bool _stillLaeuft = false; // eine stille Auffrischung wartet noch auf den Server
+  bool _eigeneWahl = false; // der Nutzer hat eine andere als die schnellste Verbindung gewählt
+  bool _faehrt = false; // Fahransicht offen, sie frischt selbst auf
+  ValueNotifier<DetailStand>? _detail; // offene Detailseite, bekommt die aufgefrischte Verbindung
 
   @override
   void initState() {
@@ -135,6 +143,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     Bummel.instanz.laden();
     Bummel.instanz.addListener(_bummelGeaendert);
     WidgetsBinding.instance.addObserver(this);
+    _routenTaktStarten();
     _starten();
     _aufzeichnungPruefen();
   }
@@ -238,6 +247,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     seitenBeobachter.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _routenTimer?.cancel();
     _wegStopp();
     _api?.schliessen();
     super.dispose();
@@ -253,8 +263,12 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
       _tempoNeuLesen(); // die Schnelleinstellung „Verkehrsmittel“ kann es geändert haben
       _aufzeichnungPruefen();
       if (_api != null) KartenLager.instanz.start(_api!); // prüft höchstens täglich
+      _routenTaktStarten();
+      _routeStill();
     } else if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) {
       _timer?.cancel();
+      _routenTimer?.cancel();
+      _routenTimer = null;
       _wegStopp();
     }
   }
@@ -535,7 +549,8 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
   /// Verbindung [i] als Linien für die Karte: Halte aus der SQLite, Start/Ziel aus Standort und Suchtreffer.
   /// Fußwege folgen der Wegform vom Server (sonst gerade), Fahrten verbinden ihre Halte der Reihe nach
   /// (Linienverlauf liefert keiner der Feeds).
-  Future<void> _waehlen(int i) async {
+  /// [beobachten] false: das GPS nicht neu starten (stille Auffrischung derselben Verbindung).
+  Future<void> _waehlen(int i, {bool beobachten = true}) async {
     final v = _verbindungen, ziel = _ziel, von = _start;
     final pos = von == null ? _pos : Position(von.lat, von.lon, 0);
     if (v == null || i >= v.length || ziel == null || pos == null) return;
@@ -569,7 +584,9 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
       _strecken = strecken;
       _halteDerVerbindung = halte;
     });
-    _wegBeobachten();
+    final p = _pos;
+    _detail?.value = DetailStand(v[i], halte, strecken, p == null ? null : LatLng(p.lat, p.lon));
+    if (beobachten) _wegBeobachten();
   }
 
   void _wegStopp() {
@@ -634,19 +651,24 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     final v = _verbindungen, ziel = _ziel, pos = _pos, api = _api;
     if (v == null || ziel == null || pos == null || api == null || i >= v.length) return;
     final tempo = _tempo;
-    await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => Fahren(
-        v: v[i],
-        angebot: v.where((x) => x.umfahrung.isNotEmpty && x != v[i]).firstOrNull,
-        start: LatLng(pos.lat, pos.lon),
-        ziel: LatLng(ziel.lat, ziel.lon),
-        neu: (von) async {
-          final (roh, _) = await api.route(von.lat, von.lon, ziel.lat, ziel.lon,
-              kmh: tempo.kmh, art: tempo.serverArt, meiden: tempo.serverMeiden, ticket: tempo.ticket, wegArt: tempo.wegArt, fern: tempo.fern);
-          return nachRang(roh);
-        },
-      ),
-    ));
+    _faehrt = true;
+    try {
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => Fahren(
+          v: v[i],
+          angebot: v.where((x) => x.umfahrung.isNotEmpty && x != v[i]).firstOrNull,
+          start: LatLng(pos.lat, pos.lon),
+          ziel: LatLng(ziel.lat, ziel.lon),
+          neu: (von) async {
+            final (roh, _) = await api.route(von.lat, von.lon, ziel.lat, ziel.lon,
+                kmh: tempo.kmh, art: tempo.serverArt, meiden: tempo.serverMeiden, ticket: tempo.ticket, wegArt: tempo.wegArt, fern: tempo.fern);
+            return nachRang(roh);
+          },
+        ),
+      ));
+    } finally {
+      _faehrt = false;
+    }
   }
 
   /// Verbindung auf der Karte zeigen und die Detailseite öffnen.
@@ -654,23 +676,86 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     await _waehlen(i);
     final v = _verbindungen, ziel = _ziel;
     if (!mounted || v == null || ziel == null || _gewaehlt != i) return;
-    await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => Details(
-        v: v[i],
-        halte: _halteDerVerbindung,
-        strecken: _strecken,
-        zielName: ziel.name,
-        standort: _pos == null ? null : LatLng(_pos!.lat, _pos!.lon),
-        ziel: LatLng(ziel.lat, ziel.lon),
-      ),
-    ));
+    _eigeneWahl = i != _standard(v); // die schnellste angetippt: weiter der schnellsten folgen
+    final stand = ValueNotifier(DetailStand(v[i], _halteDerVerbindung, _strecken, _pos == null ? null : LatLng(_pos!.lat, _pos!.lon)));
+    _detail = stand;
+    try {
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => Details(stand: stand, zielName: ziel.name, ziel: LatLng(ziel.lat, ziel.lon)),
+      ));
+    } finally {
+      if (_detail == stand) _detail = null;
+    }
+  }
+
+  void _routenTaktStarten() {
+    _routenTimer?.cancel();
+    _routenTimer = Timer.periodic(_routenTakt, (_) => _routeStill());
+  }
+
+  /// Karte zeigt zuerst die schnellste normal erreichbare Verbindung, nicht die knappe (D-31).
+  static int _standard(List<Verbindung> v) {
+    final n = v.indexWhere((x) => x.eilKmh == null);
+    return n < 0 ? 0 : n;
+  }
+
+  /// Welche Verbindung nach einer Auffrischung gewählt ist: wer die schnellste hatte, folgt der neuen schnellsten;
+  /// eine selbst gewählte bleibt, solange sie sich wiederfinden lässt (D-54).
+  int _wahlNach(List<Verbindung>? alt, List<Verbindung> neu) {
+    if (!_eigeneWahl || alt == null || _gewaehlt >= alt.length) return _standard(neu);
+    final j = wiederfinden(neu, alt[_gewaehlt]);
+    if (j >= 0) return j;
+    _eigeneWahl = false; // abgefahren oder weggefallen: wieder die schnellste
+    return _standard(neu);
+  }
+
+  /// Alle 10 s still neu rechnen, ob es inzwischen einen schnelleren Weg gibt (D-54): nur mit Ziel und „jetzt“, solange
+  /// die App vorne ist, auch unter Unterseiten (nicht unter der Fahransicht, die frischt selbst auf). Die Liste bleibt
+  /// stehen; Fehler und leere Antworten ändern nichts, in 10 s gibt es den nächsten Versuch.
+  Future<void> _routeStill() async {
+    final ziel = _ziel, start = _start, api = _api, alt = _verbindungen, tempo = _tempo;
+    if (!mounted || ziel == null || api == null || alt == null || _zeit != null || _langFrage || _stillLaeuft || _faehrt) return;
+    _stillLaeuft = true;
+    final nr = ++_ladeNr;
+    try {
+      final Position? p;
+      if (start != null) {
+        p = Position(start.lat, start.lon, 0);
+      } else if (_gps != null && _pos != null) {
+        p = _pos; // läuft schon mit
+      } else {
+        p = await Standort.holen() ?? _pos;
+      }
+      if (p == null || !mounted || nr != _ladeNr) return;
+      final (roh, rt) = await api.route(p.lat, p.lon, ziel.lat, ziel.lon,
+          kmh: tempo.kmh, art: tempo.serverArt, meiden: tempo.serverMeiden, ticket: tempo.ticket, wegArt: tempo.wegArt, fern: tempo.fern, knapp: start == null);
+      final v = nachGelerntem(nachRang(roh), tempo);
+      if (!mounted || nr != _ladeNr || v.isEmpty || _ziel != ziel || _start != start || _zeit != null || !tempo.gleich(_tempo)) return;
+      final vorher = _verbindungen;
+      final altKennung = vorher != null && _gewaehlt < vorher.length ? kennung(vorher[_gewaehlt]) : null;
+      final i = _wahlNach(vorher, v);
+      setState(() {
+        if (start == null) _pos = p;
+        _verbindungen = v;
+        _routeRt = rt;
+        _routeHinweis = null;
+        _gewaehlt = i;
+      });
+      await _waehlen(i, beobachten: kennung(v[i]) != altKennung);
+    } on ApiFehler {
+      // alte Route bleibt
+    } finally {
+      _stillLaeuft = false;
+    }
   }
 
   /// [von]: abgewichen, ab hier neu berechnen. Die alte Route bleibt stehen, bis die neue da ist, und bleibt bei einem Fehler.
   Future<void> _routeBerechnen({bool lang = false, Position? von}) async {
     final ziel = _ziel, start = _start;
     if (ziel == null || _api == null) return;
+    final nr = ++_ladeNr; // eine noch laufende stille Auffrischung zählt nicht mehr
     if (von == null) {
+      _eigeneWahl = false;
       _wegStopp();
       setState(() {
         _verbindungen = null;
@@ -679,23 +764,26 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
       });
     }
     final p = von ?? (start != null ? Position(start.lat, start.lon, 0) : await Standort.holen() ?? _pos);
-    if (p == null) return setState(() => _routeHinweis = 'Kein Standort (Berechtigung oder GPS aus?)');
+    if (p == null) {
+      if (nr == _ladeNr) setState(() => _routeHinweis = 'Kein Standort (Berechtigung oder GPS aus?)');
+      return;
+    }
     if (start == null) _pos = p; // ein gewählter Start bewegt den eigenen Punkt nicht
     try {
       final (roh, rt) = await _api!.route(p.lat, p.lon, ziel.lat, ziel.lon, kmh: _tempo.kmh, art: _tempo.serverArt, meiden: _tempo.serverMeiden, ticket: _tempo.ticket, wegArt: _tempo.wegArt, fern: _tempo.fern, lang: lang, ab: _zeit, ankunft: _ankunft, knapp: start == null);
       final v = nachGelerntem(nachRang(roh), _tempo);
-      if (!mounted || _ziel != ziel || _start != start || (von != null && v.isEmpty)) return;
+      if (!mounted || nr != _ladeNr || _ziel != ziel || _start != start || (von != null && v.isEmpty)) return;
       if (von != null) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Route neu berechnet')));
+      final i = v.isEmpty ? 0 : _wahlNach(_verbindungen, v);
       setState(() {
         _verbindungen = v;
         _routeRt = rt;
         if (v.isEmpty) _routeHinweis = 'Keine Verbindung gefunden';
+        if (v.isNotEmpty) _gewaehlt = i;
       });
-      // Karte zeigt zuerst die schnellste normal erreichbare Verbindung, nicht die knappe (D-31)
-      final normal = _verbindungen!.indexWhere((x) => x.eilKmh == null);
-      await _waehlen(normal < 0 ? 0 : normal);
+      await _waehlen(i);
     } on ApiFehler catch (e) {
-      if (!mounted || _ziel != ziel || _start != start || von != null) return;
+      if (!mounted || nr != _ladeNr || _ziel != ziel || _start != start || von != null) return;
       setState(() {
         _verbindungen = [];
         _langFrage = e.art == 'fussweg_lang';

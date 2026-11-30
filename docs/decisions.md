@@ -703,3 +703,35 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   antworten neutral, damit nichts abstürzt. Später möglich: Hintergrund-Standort für Messgang/Erinnerung, Live Activity statt Sperrbildschirm.
 - Zugang wie bei Android: Server-Adresse und eigenes p12-Zertifikat je Person in der App eintragen.
 - Status: umgesetzt (App 0.2.20), noch nicht auf einem iPhone getestet.
+
+## D-54 Schnellsten Weg alle 10 s auffrischen (30.11.)
+- Betreiber 30.11.: „SchnellWeg muss alle 10 Sekunden aktualisieren, was der schnellste Weg ist – egal ob man unterwegs ist
+  oder im Menü hockt.“
+- Startseite: eigener Routen-Takt 10 s, solange ein Ziel gesetzt und „jetzt“ gewählt ist (keine geplante Zeit) und die App
+  im Vordergrund ist – auch wenn Einstellungen, Details oder die Zielsuche darüberliegen (der Abfahrten-Takt ruht dort
+  weiter). Im Hintergrund (paused/hidden) aus, kein Hintergrund-Polling. Unter der Fahransicht ruht er, die frischt selbst auf.
+- Still: die Liste bleibt stehen (kein Leeren, keine Meldung), Fehler und leere Antworten ändern nichts. Höchstens eine
+  Anfrage gleichzeitig; eine Lade-Nummer verwirft veraltete Antworten (auch gegen eine vom Nutzer ausgelöste Berechnung).
+- Position: läuft das GPS ohnehin (D-36), dessen Punkt, sonst eine einzelne Abfrage; mit gewähltem Start dieser.
+- Auswahl: Wer die Standardwahl (schnellste normal erreichbare, D-31) hat, folgt der neuen schnellsten. Eine selbst
+  gewählte Verbindung bleibt, solange sie sich wiederfinden lässt (gleiche Fahrten mit Linie, Einstieg und geplanter
+  Abfahrt, sonst gleiche erste Fahrt); ist sie weg, wieder die schnellste. Die offene Detailseite zeigt den neuen Stand.
+- Fahransicht (D-40): Auffrischen 3 min → 10 s, im Hintergrund aus. Eine Umfahrung bleibt Angebot, nie automatisch (D-39).
+- Server-Last: eine Anfrage je 10 s und Client ist RAPTOR (< 50 ms) plus Zugangswege über Valhalla; die Echtzeit holt der
+  Server ohnehin höchstens alle 30 s (rt.Live MinAge) und nur bei Anfragen, also keine Mehrlast beim Feed.
+- Status: umgesetzt (App 0.2.21).
+
+## D-55 Abfahrten nicht zu früh ausblenden (30.11.)
+- Betreiber 30.11.: An mehreren Haltestellen (z. B. Ehrenmal/Lousberg) stand der Bus sichtbar vor dem Halt, die App zeigte
+  die Abfahrt aber schon nicht mehr.
+- Ursache (live geprüft 30.11. an Ehrenmal/Lousberg, Elisenbrunnen, Ponttor, Bushof, Kaiserplatz): `/v1/departures` warf
+  eine Abfahrt weg, sobald die erwartete Zeit eine Sekunde vorbei war (3B: Prognose 12:24:13, ab 12:24:14 weg; ohne
+  Echtzeit genau zur Planzeit). Der gtfs.de-Feed liefert nur Verspätungen (`delay`, kein `time`) für schon passierte Halte
+  plus eine Schätzung für den Endhalt; dazwischen schreibt der Server die letzte Beobachtung fort. Die ist oft Minuten alt
+  (Linie 47: letzte Beobachtung 12:17:56 in Laurensberg, um 12:27 noch kein neuer Halt). Wird der Bus seitdem langsamer,
+  liegt die Prognose vor seiner Ankunft.
+- Lösung: Nachlauf nach der erwarteten Abfahrt. Fahrt mit Echtzeit, aber noch nicht an diesem Halt oder danach beobachtet
+  (`rt.Trip.Gesehen`; die Endhalt-Schätzung zählt nicht): bis 5 min; schon dort oder danach beobachtet: 1 min; ohne
+  Echtzeit: 2 min nach Plan. Ausgefallene Fahrten mit Prognose bleiben wie bisher sichtbar.
+- App: liegt die erwartete Zeit über 1 min zurück, steht „überfällig“ statt „jetzt“ (ältere Apps zeigen „jetzt“, API unverändert).
+- Status: umgesetzt (routing-core 0.1.58, App 0.2.21).

@@ -15,6 +15,13 @@ Widget _bereich(List<Abfahrt>? l, {String? fehler}) => MaterialApp(
     );
 
 void main() {
+  test('Zeit bis zur Abfahrt, auch nach der Prognose', () {
+    final jetzt = DateTime(2026, 11, 30, 12, 0);
+    expect(wannText(jetzt.add(const Duration(minutes: 3)), jetzt), 'in 3 min');
+    expect(wannText(jetzt.subtract(const Duration(seconds: 50)), jetzt), 'jetzt');
+    expect(wannText(jetzt.subtract(const Duration(minutes: 3)), jetzt), 'überfällig');
+  });
+
   test('Bahnsteige: nur gleicher Name, angetippter Halt zuerst', () {
     final h = Halt('b', 'Aachen Elisenbrunnen H2', 50.77, 6.08);
     final l = bahnsteigeVon(h, [

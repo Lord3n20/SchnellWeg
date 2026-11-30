@@ -46,6 +46,7 @@ func (s *Server) live(ctx context.Context) *rt.Snapshot {
 // tripLive liefert die Prognose einer Fahrt je Halt der Route (nil = keine Echtzeit für diese Fahrt).
 type tripLive struct {
 	canceled       bool
+	gesehen        int // letzter Halt (Position in der Route), an dem der Feed die Fahrt beobachtet hat, -1 = keiner
 	arr, dep       []int32
 	known, skipped []bool
 }
@@ -70,6 +71,7 @@ func (p *Plan) tripLive(snap *rt.Snapshot, ri, ti int32) *tripLive {
 	}
 	tl := &tripLive{canceled: t.Canceled}
 	tl.arr, tl.dep, tl.known, tl.skipped = t.Delays(stops)
+	tl.gesehen = t.Gesehen(stops)
 	return tl
 }
 
@@ -162,6 +164,11 @@ const (
 	maxDepStops = 30
 	depWindow   = 2 * time.Hour
 	depBack     = 30 * time.Minute // verspätete Fahrten mit früherer Planzeit noch zeigen
+	// Nachlauf nach der erwarteten Abfahrt (D-55): Der Feed kennt nur die Verspätung am zuletzt passierten Halt und
+	// meldet oft minutenlang nichts Neues; wird der Bus unterwegs langsamer, wäre er sonst weg, bevor er ankommt.
+	nachlaufVor  = 5 * time.Minute // Fahrt noch nicht an diesem Halt gesehen: höchstens so lange über die Prognose hinaus
+	nachlaufPlan = 2 * time.Minute // ohne Echtzeit nach der Planzeit
+	nachlaufNach = time.Minute     // schon an diesem Halt oder danach gesehen
 )
 
 // departures liefert je Halt die nächsten Abfahrten (Fahrplan + Echtzeit). Der Server sieht nur Halte-IDs,
@@ -217,20 +224,21 @@ func (s *Server) departures(w http.ResponseWriter, r *http.Request) {
 				info := rr.Trips[ti]
 				d := depOut{Line: info.Line, Headsign: info.Headsign, Dep: base.Add(time.Duration(dep) * time.Second),
 					TripID: info.ID, Fern: rr.Fern}
-				exp := dep
+				exp, nachlauf := dep, nachlaufPlan
 				if tl := p.tripLive(snap, ri, int32(ti)); tl != nil {
 					d.Canceled, d.Skipped = tl.canceled, tl.skipped[pos]
 					if tl.known[pos] {
 						exp += tl.dep[pos]
 						e := base.Add(time.Duration(exp) * time.Second)
 						d.DepRT, d.delay = &e, tl.dep[pos]
+						nachlauf = nachlaufNach
+						if tl.gesehen < int(pos) {
+							nachlauf = nachlaufVor
+						}
 					}
 				}
-				if exp < t0 && !d.Canceled {
-					continue // schon weg
-				}
-				if dep < t0 && d.DepRT == nil {
-					continue // Planzeit vorbei, keine Prognose
+				if exp+int32(nachlauf/time.Second) < t0 && (!d.Canceled || d.DepRT == nil) {
+					continue // schon weg (Prognose bzw. Planzeit plus Nachlauf vorbei)
 				}
 				list = append(list, d)
 			}

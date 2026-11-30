@@ -189,6 +189,22 @@ List<Verbindung> nachRang(List<Verbindung> l) {
   return [for (final (_, x) in v) x];
 }
 
+/// Erkennt dieselbe Verbindung in einer neuen Antwort wieder (D-54): ihre Fahrten mit Linie, Einstieg und geplanter
+/// Abfahrt; ohne Fahrt zählt nur die Art (Auto, Rad, zu Fuß, Umfahrung).
+String kennung(Verbindung v) {
+  final f = [for (final a in v.abschnitte) if (a.fahrt) '${a.linie}@${a.von?.id}@${a.ab.millisecondsSinceEpoch}'];
+  return f.isEmpty ? 'ohne:${v.auto}:${v.wegArt}:${v.umfahrung}' : f.join('|');
+}
+
+/// Stelle von [alt] in [neu]: erst genau gleich, sonst mit derselben ersten Fahrt (der Umstieg danach kann sich ändern); -1 = weg.
+int wiederfinden(List<Verbindung> neu, Verbindung alt) {
+  final k = kennung(alt);
+  final i = neu.indexWhere((x) => kennung(x) == k);
+  if (i >= 0 || k.startsWith('ohne:')) return i;
+  final erste = k.split('|').first;
+  return neu.indexWhere((x) => kennung(x).split('|').first == erste);
+}
+
 class Verbindung {
   final int fahrten;
   final DateTime ab, an;
