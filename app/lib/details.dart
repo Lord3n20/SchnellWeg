@@ -2,7 +2,9 @@
 // Fußwege (Dauer, Länge) und Fahrten (Einstieg mit Bahnsteig, alle Halte unterwegs, Ausstieg hervorgehoben).
 // Halt-Namen kommen aus der lokalen SQLite; Zeiten je Zwischenhalt liefert der Server nicht.
 // Die Glocke oben startet die Ausstiegs-Erinnerung (aussteigen.dart). Die Seite erscheint auch über dem
-// Sperrbildschirm (sperrbildschirm.dart).
+// Sperrbildschirm (sperrbildschirm.dart). Frischt die Startseite die Verbindung auf (alle 10 s, D-54), zeigt die Seite
+// den neuen Stand.
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -18,24 +20,29 @@ import 'verkehr.dart';
 
 String _uhr(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
-class Details extends StatelessWidget {
+/// Was die Detailseite zeigt; die Startseite ersetzt es, wenn sie die Verbindung auffrischt.
+class DetailStand {
   final Verbindung v;
   final Map<String, Halt> halte; // alle Halte der Verbindung aus der SQLite
   final List<Strecke> strecken;
+  final LatLng? standort;
+  const DetailStand(this.v, this.halte, this.strecken, this.standort);
+}
+
+class Details extends StatelessWidget {
+  final ValueListenable<DetailStand> stand;
   final String zielName;
-  final LatLng? standort, ziel;
-  const Details({
-    super.key,
-    required this.v,
-    required this.halte,
-    required this.strecken,
-    required this.zielName,
-    required this.standort,
-    required this.ziel,
-  });
+  final LatLng? ziel;
+  const Details({super.key, required this.stand, required this.zielName, required this.ziel});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<DetailStand>(
+        valueListenable: stand,
+        builder: (context, s, _) => _seite(context, s),
+      );
+
+  Widget _seite(BuildContext context, DetailStand s) {
+    final DetailStand(:v, :halte, :strecken, :standort) = s;
     return UeberSperrbildschirm(child: Scaffold(
       appBar: AppBar(
         title: Text('${_uhr(v.ab)} – ${_uhr(v.ankunft)} · ${minuten(v.ankunft.difference(v.ab))} min'),

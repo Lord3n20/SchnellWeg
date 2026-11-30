@@ -703,3 +703,20 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   antworten neutral, damit nichts abstürzt. Später möglich: Hintergrund-Standort für Messgang/Erinnerung, Live Activity statt Sperrbildschirm.
 - Zugang wie bei Android: Server-Adresse und eigenes p12-Zertifikat je Person in der App eintragen.
 - Status: umgesetzt (App 0.2.20), noch nicht auf einem iPhone getestet.
+
+## D-54 Schnellsten Weg alle 10 s auffrischen (30.11.)
+- Betreiber 30.11.: „SchnellWeg muss alle 10 Sekunden aktualisieren, was der schnellste Weg ist – egal ob man unterwegs ist
+  oder im Menü hockt.“
+- Startseite: eigener Routen-Takt 10 s, solange ein Ziel gesetzt und „jetzt“ gewählt ist (keine geplante Zeit) und die App
+  im Vordergrund ist – auch wenn Einstellungen, Details oder die Zielsuche darüberliegen (der Abfahrten-Takt ruht dort
+  weiter). Im Hintergrund (paused/hidden) aus, kein Hintergrund-Polling. Unter der Fahransicht ruht er, die frischt selbst auf.
+- Still: die Liste bleibt stehen (kein Leeren, keine Meldung), Fehler und leere Antworten ändern nichts. Höchstens eine
+  Anfrage gleichzeitig; eine Lade-Nummer verwirft veraltete Antworten (auch gegen eine vom Nutzer ausgelöste Berechnung).
+- Position: läuft das GPS ohnehin (D-36), dessen Punkt, sonst eine einzelne Abfrage; mit gewähltem Start dieser.
+- Auswahl: Wer die Standardwahl (schnellste normal erreichbare, D-31) hat, folgt der neuen schnellsten. Eine selbst
+  gewählte Verbindung bleibt, solange sie sich wiederfinden lässt (gleiche Fahrten mit Linie, Einstieg und geplanter
+  Abfahrt, sonst gleiche erste Fahrt); ist sie weg, wieder die schnellste. Die offene Detailseite zeigt den neuen Stand.
+- Fahransicht (D-40): Auffrischen 3 min → 10 s, im Hintergrund aus. Eine Umfahrung bleibt Angebot, nie automatisch (D-39).
+- Server-Last: eine Anfrage je 10 s und Client ist RAPTOR (< 50 ms) plus Zugangswege über Valhalla; die Echtzeit holt der
+  Server ohnehin höchstens alle 30 s (rt.Live MinAge) und nur bei Anfragen, also keine Mehrlast beim Feed.
+- Status: umgesetzt (App 0.2.21).

@@ -14,7 +14,7 @@ import 'standort.dart';
 const _aufDerRouteM = 35.0; // so nah am Weg zeigt die Ansicht den Punkt auf dem Weg statt das zappelnde GPS
 const _angekommenM = 40.0;
 const _neuAbstand = Duration(seconds: 15);
-const _auffrischen = Duration(minutes: 3); // Stau und Ankunft; der Server fragt dafür höchstens seinen Stand ab
+const _auffrischen = Duration(seconds: 10); // Stau, Ankunft und schnellster Weg (D-54); der Server fragt Verkehr und Echtzeit nur aus seinem Stand ab
 const _gruen = Color(0xFF0B6E4F);
 
 /// Pfeil zu Valhallas Manövertyp.
@@ -59,6 +59,7 @@ class _FahrenState extends State<Fahren> with SingleTickerProviderStateMixin, Wi
   StreamSubscription<Fix>? _gps;
   Timer? _takt;
   DateTime? _neuBerechnet;
+  bool _frischLaeuft = false; // eine Auffrischung wartet noch auf den Server
   int _ladeNr = 0; // nur die jüngste Anfrage zählt, eine spätere Antwort darf keine neuere Route oder gewählte Umfahrung ersetzen
   bool _angekommen = false, _ohneGps = false;
 
@@ -78,6 +79,11 @@ class _FahrenState extends State<Fahren> with SingleTickerProviderStateMixin, Wi
       _blick.value = _von;
     }
     _gpsAn();
+    _taktAn();
+  }
+
+  void _taktAn() {
+    _takt?.cancel();
     _takt = Timer.periodic(_auffrischen, (_) => _frisch());
   }
 
@@ -94,10 +100,15 @@ class _FahrenState extends State<Fahren> with SingleTickerProviderStateMixin, Wi
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.resumed) {
-      if (!_angekommen) _gpsAn();
+      if (!_angekommen) {
+        _gpsAn();
+        _taktAn();
+      }
     } else if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) {
       _gps?.cancel();
       _gps = null;
+      _takt?.cancel(); // im Hintergrund keine Anfragen
+      _takt = null;
     }
   }
 
@@ -173,10 +184,15 @@ class _FahrenState extends State<Fahren> with SingleTickerProviderStateMixin, Wi
   }
 
   /// Stau und Ankunft auffrischen. Eine gewählte Umfahrung bleibt, sonst käme man wieder auf die normale Route.
-  void _frisch() {
+  Future<void> _frisch() async {
     final f = _nach.pos;
-    if (_aufUmfahrung || _angekommen) return;
-    _laden(Position(f.latitude, f.longitude, 0));
+    if (_aufUmfahrung || _angekommen || _frischLaeuft) return;
+    _frischLaeuft = true;
+    try {
+      await _laden(Position(f.latitude, f.longitude, 0));
+    } finally {
+      _frischLaeuft = false;
+    }
   }
 
   Future<void> _laden(Position von, {bool abgewichen = false}) async {

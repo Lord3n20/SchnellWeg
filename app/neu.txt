@@ -1,1 +1,1 @@
-SchnellWeg gibt es jetzt auch fürs iPhone. Auf Android ändert sich nichts.
+SchnellWeg sucht jetzt alle 10 Sekunden still nach dem schnellsten Weg, auch wenn du gerade in den Details oder Einstellungen bist. Eine selbst gewählte Verbindung bleibt gewählt.
