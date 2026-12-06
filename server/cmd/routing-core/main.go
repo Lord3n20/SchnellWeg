@@ -81,6 +81,8 @@ func main() {
 	gtfsDir := flag.String("gtfs_dir", "", "Ordner für relative Pfade in -gtfs statt -dir (Glob erlaubt, erster Treffer)")
 	appDir := flag.String("app", "", "Ordner mit version.json und APK für das Selbstupdate der App (/v1/app)")
 	bummel := flag.String("bummel", "/data/bummel.json", "Bewertungen der Bummelrunde (D-51), leer = aus; liegt im Add-on-Ordner /data (im HA-Backup)")
+	web := flag.String("web", "172.30.32.2,172.30.32.1", "Web-Oberfläche (D-56) nur für diese Adressen, durch Komma getrennt (HA-Ingress und HA Core), leer = aus")
+	webZuhause := flag.String("web_zuhause", "", "Breite,Länge für „Abfahrten vor der Tür“ in der Web-Oberfläche (nur Add-on-Option, nie im Repo)")
 	options := flag.String("options", "", "JSON-Datei mit Optionen (HA-Add-on: /data/options.json)")
 	flag.Parse()
 	log.SetFlags(0)
@@ -169,6 +171,12 @@ func main() {
 		log.Print("Keine Suchliste gefunden, /v1/search ist aus")
 	}
 	srv := &api.Server{Geocode: geoIx, MapDir: rel(*mapDir), AppDir: rel(*appDir), DirectM: *direct, DirectMax: *directMax, AccessM: *access, FarM: *far, LangM: *lang, MaxTrips: 6, WaitLimit: 2 * time.Second, LiveWait: *rtWait}
+	for _, a := range strings.Split(*web, ",") {
+		if a = strings.TrimSpace(a); a != "" {
+			srv.WebVon = append(srv.WebVon, a)
+		}
+	}
+	srv.WebZuhause = api.ParseZuhause(*webZuhause)
 	if *bummel != "" {
 		srv.Bummel = &api.Bummel{Pfad: rel(*bummel)}
 	}

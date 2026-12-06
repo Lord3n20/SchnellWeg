@@ -208,45 +208,7 @@ func (s *Server) departures(w http.ResponseWriter, r *http.Request) {
 			out[id] = []depOut{} // unbekannt (anderer Fahrplanstand); nie null: ältere Apps brechen daran ab
 			continue
 		}
-		list := []depOut{} // auch ohne Abfahrt im Zeitfenster eine Liste, nie null
-		for k, ri := range tt.StopRoutes[si] {
-			rr := &tt.Routes[ri]
-			pos := tt.StopPos[si][k]
-			if int(pos) == len(rr.Stops)-1 {
-				continue // Endhalt: keine Abfahrt
-			}
-			n := len(rr.Stops)
-			for ti := 0; ti < rr.NTrips; ti++ {
-				dep := rr.Dep[ti*n+int(pos)]
-				if dep < t0-int32(depBack/time.Second) || dep > t0+int32(depWindow/time.Second) {
-					continue
-				}
-				info := rr.Trips[ti]
-				d := depOut{Line: info.Line, Headsign: info.Headsign, Dep: base.Add(time.Duration(dep) * time.Second),
-					TripID: info.ID, Fern: rr.Fern}
-				exp, nachlauf := dep, nachlaufPlan
-				if tl := p.tripLive(snap, ri, int32(ti)); tl != nil {
-					d.Canceled, d.Skipped = tl.canceled, tl.skipped[pos]
-					if tl.known[pos] {
-						exp += tl.dep[pos]
-						e := base.Add(time.Duration(exp) * time.Second)
-						d.DepRT, d.delay = &e, tl.dep[pos]
-						nachlauf = nachlaufNach
-						if tl.gesehen < int(pos) {
-							nachlauf = nachlaufVor
-						}
-					}
-				}
-				if exp+int32(nachlauf/time.Second) < t0 && (!d.Canceled || d.DepRT == nil) {
-					continue // schon weg (Prognose bzw. Planzeit plus Nachlauf vorbei)
-				}
-				list = append(list, d)
-			}
-		}
-		sort.Slice(list, func(a, b int) bool {
-			ea, eb := list[a].Dep.Add(time.Duration(list[a].delay)*time.Second), list[b].Dep.Add(time.Duration(list[b].delay)*time.Second)
-			return ea.Before(eb)
-		})
+		list := p.stopDeps(snap, si, base, t0)
 		if len(list) > req.N {
 			list = list[:req.N]
 		}
@@ -255,6 +217,52 @@ func (s *Server) departures(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	json.NewEncoder(w).Encode(map[string]any{"departures": out, "rt": snap != nil})
+}
+
+// stopDeps liefert die Abfahrten eines Halts im Zeitfenster um t0 (Fahrplan + Echtzeit, mit Nachlauf), sortiert
+// nach erwarteter Zeit.
+func (p *Plan) stopDeps(snap *rt.Snapshot, si int32, base time.Time, t0 int32) []depOut {
+	tt := p.TT
+	list := []depOut{} // auch ohne Abfahrt im Zeitfenster eine Liste, nie null
+	for k, ri := range tt.StopRoutes[si] {
+		rr := &tt.Routes[ri]
+		pos := tt.StopPos[si][k]
+		if int(pos) == len(rr.Stops)-1 {
+			continue // Endhalt: keine Abfahrt
+		}
+		n := len(rr.Stops)
+		for ti := 0; ti < rr.NTrips; ti++ {
+			dep := rr.Dep[ti*n+int(pos)]
+			if dep < t0-int32(depBack/time.Second) || dep > t0+int32(depWindow/time.Second) {
+				continue
+			}
+			info := rr.Trips[ti]
+			d := depOut{Line: info.Line, Headsign: info.Headsign, Dep: base.Add(time.Duration(dep) * time.Second),
+				TripID: info.ID, Fern: rr.Fern}
+			exp, nachlauf := dep, nachlaufPlan
+			if tl := p.tripLive(snap, ri, int32(ti)); tl != nil {
+				d.Canceled, d.Skipped = tl.canceled, tl.skipped[pos]
+				if tl.known[pos] {
+					exp += tl.dep[pos]
+					e := base.Add(time.Duration(exp) * time.Second)
+					d.DepRT, d.delay = &e, tl.dep[pos]
+					nachlauf = nachlaufNach
+					if tl.gesehen < int(pos) {
+						nachlauf = nachlaufVor
+					}
+				}
+			}
+			if exp+int32(nachlauf/time.Second) < t0 && (!d.Canceled || d.DepRT == nil) {
+				continue // schon weg (Prognose bzw. Planzeit plus Nachlauf vorbei)
+			}
+			list = append(list, d)
+		}
+	}
+	sort.Slice(list, func(a, b int) bool {
+		ea, eb := list[a].Dep.Add(time.Duration(list[a].delay)*time.Second), list[b].Dep.Add(time.Duration(list[b].delay)*time.Second)
+		return ea.Before(eb)
+	})
+	return list
 }
 
 // stops liefert alle Halte mit Abfahrten als [id, name, lat, lon] für die Halte-Datenbank der App. Ändert sich

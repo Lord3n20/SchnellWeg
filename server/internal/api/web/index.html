@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SchnellWeg</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="web/maplibre-gl.css">
+<link rel="stylesheet" href="web/app.css">
+</head>
+<body>
+<div id="seite">
+  <aside id="leiste">
+    <form id="suche" autocomplete="off">
+      <div class="feld">
+        <label for="von">Von</label>
+        <input id="von" placeholder="Zuhause" spellcheck="false">
+        <ul class="vorschlaege" id="von-liste" hidden></ul>
+      </div>
+      <button type="button" id="tauschen" title="Von und Nach tauschen" aria-label="Von und Nach tauschen">⇅</button>
+      <div class="feld">
+        <label for="nach">Nach</label>
+        <input id="nach" placeholder="Ziel suchen …" spellcheck="false">
+        <ul class="vorschlaege" id="nach-liste" hidden></ul>
+      </div>
+      <div class="zeile">
+        <select id="zeitart" aria-label="Zeitpunkt">
+          <option value="jetzt">Jetzt</option>
+          <option value="ab">Ab</option>
+          <option value="an">Ankunft bis</option>
+        </select>
+        <input id="zeit" type="datetime-local" hidden>
+        <button type="submit" id="los">Verbindungen</button>
+      </div>
+    </form>
+    <div id="inhalt"></div>
+  </aside>
+  <main id="karte"></main>
+</div>
+<script src="web/maplibre-gl.js"></script>
+<script src="web/pmtiles.js"></script>
+<script src="web/basemaps.js"></script>
+<script src="web/app.js"></script>
+</body>
+</html>
