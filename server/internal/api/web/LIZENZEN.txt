@@ -1,0 +1,8 @@
+Mitgelieferte Fremdbestandteile der Web-Oberfläche (D-56), unverändert aus npm bzw. protomaps/basemaps-assets:
+
+- maplibre-gl 5.24.1 (BSD-3-Clause, siehe LICENSE-maplibre.txt)
+- pmtiles 4.5.0 (BSD-3-Clause, © Protomaps LLC, https://github.com/protomaps/PMTiles)
+- @protomaps/basemaps 5.7.2 (BSD-3-Clause, © Protomaps LLC, https://github.com/protomaps/basemaps)
+- Noto Sans Regular/Medium/Italic, Glyphen 0–255 (SIL Open Font License 1.1, siehe glyphs/OFL.txt)
+
+Kartendaten: © OpenStreetMap-Mitwirkende (ODbL), aufbereitet mit Protomaps.

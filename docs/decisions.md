@@ -735,3 +735,23 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   Echtzeit: 2 min nach Plan. Ausgefallene Fahrten mit Prognose bleiben wie bisher sichtbar.
 - App: liegt die erwartete Zeit über 1 min zurück, steht „überfällig“ statt „jetzt“ (ältere Apps zeigen „jetzt“, API unverändert).
 - Status: umgesetzt (routing-core 0.1.58, App 0.2.21).
+
+## D-56 Web-Oberfläche als Home-Assistant-Panel, Halte „vor der Tür“ für die HA-Karte (06.12.)
+- Betreiber 06.12.: ohne Handy kurz nachschauen können, eingebaut ins bestehende Home Assistant; Umfang ÖPNV-Route
+  planen, Abfahrten vor der Tür, kurze Übersicht mit Karte. Kein Bummel, Messgang, Aufzeichnung, Selbstupdate, Wecker,
+  Rad/Auto. Außerdem sollen die Halte vor der Tür in der HA-Kartenansicht erscheinen.
+- Umsetzung: routing-core liefert unter `/` und `/web/` eine statische Seite (go:embed, keine CDN, MapLibre +
+  pmtiles + Protomaps-Basemaps und Noto-Sans-Glyphen 0–255 mitgeliefert, Lizenzen daneben). Das Add-on bekommt
+  Ingress (`panel_admin`), die Seite nutzt nur relative Adressen und dieselbe API wie die App (`/v1/stops`,
+  `/v1/departures`, `/v1/search`, `/v1/route`, `/v1/map`). Karte aus dem Regions-PMTiles des Jobs `map` (Region mit
+  Zuhause, größter Zoom), Symbole ohne Sprite ausgeblendet.
+- Zugriff: `/` und `/web/` nur für Anfragen von den Adressen in `-web` (Standard `172.30.32.2` = Ingress-Proxy des
+  Supervisors, `172.30.32.1` = HA Core); über NPM/mTLS gibt es 404. Damit sieht nur, wer in HA das Panel öffnen darf,
+  und der Wohnort bleibt intern.
+- Zuhause: Add-on-Option `web_zuhause` („Breite,Länge“, Standard leer), nie im Repo (Datenschutz-Vorgabe).
+- `/web/vor-der-tuer.json` für HA-REST-Sensoren: Halte bis 320 m um Zuhause, nach Anzeigename gebündelt (Steige
+  „sw“/„lw“ zusammen), je Halt Koordinaten (`latitude`/`longitude` wie in HA) und die nächsten 6 Abfahrten. HA fragt
+  rund um die Uhr; ein eigener Echtzeit-Abruf wären ~9 MB je Minute (D-05). Deshalb nur Echtzeit aus einem schon
+  vorhandenen, höchstens 5 min alten Stand (App oder Web gerade offen), sonst Fahrplan; der Endpunkt ruft nie selbst ab.
+- Abfahrten im Browser alle 30 s nur bei sichtbarer Seite (wie App, D-05).
+- Status: umgesetzt (routing-core 0.1.59).

@@ -14,3 +14,6 @@ build/
 
 # Lokale Claude-Notizen mit konkreten Zugängen
 CLAUDE.local.md
+
+# Schriften der Web-Oberfläche (D-56), bewusst eingecheckt
+!server/internal/api/web/glyphs/**/*.pbf

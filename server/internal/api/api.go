@@ -57,22 +57,24 @@ func NewPlan(tt *raptor.Timetable, day time.Time, n int) *Plan {
 
 // Server beantwortet Anfragen auf dem jeweils aktuellen Plan; Swap tauscht ihn ohne Ausfall.
 type Server struct {
-	plan      atomic.Pointer[Plan]
-	AccessM   float64   // Suchradius für Zugangshalte (Luftlinie)
-	FarM      float64   // ohne Halt im Suchradius weitersuchen bis zu dieser Luftlinie (D-25), ≤ AccessM = aus
-	LangM     float64   // ab dieser Luftlinie zum nächsten Halt erst nachfragen ("lang"), 0 = nie
-	Valhalla  *Valhalla // echte Zugangswege; nil = Luftlinie
-	Verkehr   *Verkehr  // Staus und Baustellen bei Autorouten (D-38), nil = aus
-	MaxTrips  int
-	WaitLimit time.Duration  // so lange wartet eine Anfrage höchstens auf einen freien Router
-	Live      *rt.Live       // Echtzeit-Feed, nil = nur Fahrplan
-	LiveWait  time.Duration  // so lange wartet eine Anfrage höchstens auf einen Echtzeit-Abruf
-	Geocode   *geocode.Index // Adresssuche, nil = aus
-	MapDir    string         // Kartenstand des Jobs (Ordner mit regionen.json, Glob erlaubt), "" = aus
-	AppDir    string         // App-Fassung fürs Selbstupdate (version.json + APK, D-42), "" = aus
-	DirectM   float64        // reiner Fußweg als Vergleich bis zu dieser Luftlinie, 0 = aus
-	DirectMax time.Duration  // … und höchstens so lange (beim gewählten Tempo)
-	Bummel    *Bummel        // Bewertungen der Studentenverbindungen (D-51), nil = aus
+	plan       atomic.Pointer[Plan]
+	AccessM    float64   // Suchradius für Zugangshalte (Luftlinie)
+	FarM       float64   // ohne Halt im Suchradius weitersuchen bis zu dieser Luftlinie (D-25), ≤ AccessM = aus
+	LangM      float64   // ab dieser Luftlinie zum nächsten Halt erst nachfragen ("lang"), 0 = nie
+	Valhalla   *Valhalla // echte Zugangswege; nil = Luftlinie
+	Verkehr    *Verkehr  // Staus und Baustellen bei Autorouten (D-38), nil = aus
+	MaxTrips   int
+	WaitLimit  time.Duration  // so lange wartet eine Anfrage höchstens auf einen freien Router
+	Live       *rt.Live       // Echtzeit-Feed, nil = nur Fahrplan
+	LiveWait   time.Duration  // so lange wartet eine Anfrage höchstens auf einen Echtzeit-Abruf
+	Geocode    *geocode.Index // Adresssuche, nil = aus
+	MapDir     string         // Kartenstand des Jobs (Ordner mit regionen.json, Glob erlaubt), "" = aus
+	AppDir     string         // App-Fassung fürs Selbstupdate (version.json + APK, D-42), "" = aus
+	DirectM    float64        // reiner Fußweg als Vergleich bis zu dieser Luftlinie, 0 = aus
+	DirectMax  time.Duration  // … und höchstens so lange (beim gewählten Tempo)
+	Bummel     *Bummel        // Bewertungen der Studentenverbindungen (D-51), nil = aus
+	WebVon     []string       // Web-Oberfläche (D-56) nur für Anfragen von diesen Adressen (HA-Ingress), leer = aus
+	WebZuhause []float64      // [Breite, Länge] für „Abfahrten vor der Tür“, nil = keine
 }
 
 // Swap setzt einen neuen Plan; laufende Anfragen rechnen auf dem alten zu Ende.
@@ -102,6 +104,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/fahrten", s.fahrten)
 	mux.HandleFunc("GET /v1/bummel", s.bummelLesen)
 	mux.HandleFunc("POST /v1/bummel", s.bummelBewerten)
+	web := s.webHandler()
+	mux.Handle("GET /{$}", web)
+	mux.Handle("GET /web/", web)
 	return mux
 }
 
