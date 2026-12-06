@@ -265,6 +265,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
       if (_api != null) KartenLager.instanz.start(_api!); // prüft höchstens täglich
       _routenTaktStarten();
       _routeStill();
+      Favoriten.instanz.abgleichen(); // ein anderes Gerät oder das Web kann sie geändert haben
     } else if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) {
       _timer?.cancel();
       _routenTimer?.cancel();
@@ -293,6 +294,8 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     _zugang = z;
     _api = Api(z);
     Bummel.instanz.api = _api;
+    Favoriten.instanz.api = _api;
+    Favoriten.instanz.abgleichen();
     // Mit gespeicherten Halten gleich Abfahrten zeigen, der Abgleich läuft nebenher; nur ein neuer Stand oder die
     // erste Liste (frisch installiert) löst danach noch eine Aktualisierung aus.
     final db = _db!;

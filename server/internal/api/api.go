@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"net/netip"
 	"os"
 	"runtime"
 	"slices"
@@ -75,6 +76,10 @@ type Server struct {
 	Bummel     *Bummel        // Bewertungen der Studentenverbindungen (D-51), nil = aus
 	WebVon     []string       // Web-Oberfläche (D-56) nur für Anfragen von diesen Adressen (HA-Ingress), leer = aus
 	WebZuhause []float64      // [Breite, Länge] für „Abfahrten vor der Tür“, nil = keine
+	WebNutzer  string         // Favoriten der Web-Oberfläche gehören diesem Zertifikatsnamen (D-57), "" = keine
+	// Favoriten (D-57): Ablage, nil = aus; NutzerKopf gilt nur aus diesen Netzen (NPM)
+	Favoriten *Favoriten
+	NutzerVon []netip.Prefix
 }
 
 // Swap setzt einen neuen Plan; laufende Anfragen rechnen auf dem alten zu Ende.
@@ -104,6 +109,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/fahrten", s.fahrten)
 	mux.HandleFunc("GET /v1/bummel", s.bummelLesen)
 	mux.HandleFunc("POST /v1/bummel", s.bummelBewerten)
+	mux.HandleFunc("GET /v1/favoriten", s.favoritenLesen)
+	mux.HandleFunc("PUT /v1/favoriten", s.favoritenSchreiben)
 	web := s.webHandler()
 	mux.Handle("GET /{$}", web)
 	mux.Handle("GET /web/", web)

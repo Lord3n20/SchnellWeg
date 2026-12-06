@@ -66,3 +66,7 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: v
 .punkt { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 2px #0008; cursor: pointer; }
 .punkt.halt-p { background: var(--ak); width: 10px; height: 10px; }
 .punkt.start { background: var(--ok); } .punkt.ziel { background: var(--sp); } .punkt.heim { background: #7a4cc2; width: 14px; height: 14px; }
+.favs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
+.fav { background: var(--fl); border: 1px solid var(--ln); border-radius: 16px; padding: 4px 11px; cursor: pointer; }
+.fav:hover { border-color: var(--ak); }
+.fav-ordner { width: 100%; color: var(--mt); font-size: 12px; margin-top: 4px; }

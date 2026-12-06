@@ -365,6 +365,20 @@ class Api {
   }
 
   /// Eigene Bewertung eines Hauses; ersetzt die vorige dieses Geräts, ohne Werte löscht sie sie.
+  /// Favoriten dieses Geräts auf dem Server (D-57): Version und Einträge wie in favoriten.json.
+  Future<(int, List)> favoritenLesen() async {
+    final (_, _, daten) = await _anfrage('GET', '/v1/favoriten');
+    final m = jsonDecode(utf8.decode(daten)) as Map;
+    return ((m['version'] as num).toInt(), m['eintraege'] as List? ?? const []);
+  }
+
+  /// Schreibt die Favoriten auf Basis der Version [basis]; liefert die neue Version. Hat ein anderes Gerät
+  /// inzwischen geschrieben, kommt [ApiFehler] „konflikt“ mit dem aktuellen Stand in daten (version, eintraege).
+  Future<int> favoritenSchreiben(int basis, List eintraege) async {
+    final (_, _, daten) = await _anfrage('PUT', '/v1/favoriten', body: {'basis': basis, 'eintraege': eintraege});
+    return ((jsonDecode(utf8.decode(daten)) as Map)['version'] as num).toInt();
+  }
+
   Future<void> bummelBewerten(Map<String, dynamic> stimme) async {
     await _anfrage('POST', '/v1/bummel', body: stimme);
   }
