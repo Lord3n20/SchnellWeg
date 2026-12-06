@@ -16,6 +16,7 @@ const zustand = {
   ansicht: "start",        // start | halt | verbindungen
   haltName: null,          // gewählter Halt (Name; alle Steige)
   marker: [],
+  fav: null,               // {version, eintraege, basis} oder null = kein Abgleich (D-57)
 };
 
 async function api(pfad, body) {
@@ -243,6 +244,84 @@ async function haltKarte(g, n, ziel) {
   } catch (e) { box.append(el("div", "fehler", "Abfahrten nicht verfügbar (" + e.message + ")")); }
 }
 
+// ---------- Favoriten (D-57, wie in der App) ----------
+const gleich = (a, b) => Math.abs(a.lat - b.lat) < 2e-4 && Math.abs(a.lon - b.lon) < 3e-4;
+const istOrt = (e) => e.ordner === undefined;
+
+async function favLaden() {
+  try {
+    const d = await api("v1/favoriten");
+    zustand.fav = { version: d.version, eintraege: d.eintraege || [], basis: d.eintraege || [] };
+  } catch (_) { zustand.fav = null; }
+}
+
+// Eigene Änderungen seit basis auf den Serverstand anwenden (gleiche Regeln wie zusammenfuehren in der App).
+function zusammenfuehren(basis, lokal, server) {
+  const bO = basis.filter(istOrt), lO = lokal.filter(istOrt);
+  const bD = new Set(basis.filter((e) => !istOrt(e)).map((e) => e.ordner));
+  const lD = new Set(lokal.filter((e) => !istOrt(e)).map((e) => e.ordner));
+  const geloescht = bO.filter((o) => !lO.some((x) => gleich(x, o)));
+  const neu = lO.filter((o) => !bO.some((x) => gleich(x, o)));
+  const out = [], nachOben = [];
+  let imWeg = false;
+  for (const e of server) {
+    if (!istOrt(e)) { imWeg = bD.has(e.ordner) && !lD.has(e.ordner); if (!imWeg) out.push(e); continue; }
+    if (geloescht.some((x) => gleich(x, e))) continue;
+    const l = lO.find((x) => gleich(x, e)), b = bO.find((x) => gleich(x, e));
+    const o = l && b && l.name !== b.name ? { ...e, name: l.name } : e;
+    (imWeg ? nachOben : out).push(o);
+  }
+  const dazu = [...nachOben, ...neu.filter((n) => !out.some((x) => istOrt(x) && gleich(x, n)))];
+  const oben = out.findIndex((e) => !istOrt(e));
+  out.splice(oben < 0 ? out.length : oben, 0, ...dazu);
+  for (const n of lD) if (!bD.has(n) && !out.some((e) => e.ordner === n)) out.push({ ordner: n });
+  return out;
+}
+
+async function favSchreiben(lokal) {
+  const f = zustand.fav;
+  let basis = f.version, ziel = lokal;
+  for (let i = 0; i < 3; i++) {
+    const r = await fetch(abs("v1/favoriten"), { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ basis, eintraege: ziel }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { zustand.fav = { version: d.version, eintraege: ziel, basis: ziel }; return true; }
+    if (r.status !== 409) return false;
+    ziel = zusammenfuehren(f.basis, lokal, d.eintraege || []);
+    basis = d.version; // eigene Änderungen bleiben die seit f.basis, angewandt auf den jüngsten Serverstand
+  }
+  return false;
+}
+
+const favOrte = () => (zustand.fav ? zustand.fav.eintraege.filter(istOrt) : []);
+const istFavorit = (p) => !!p && favOrte().some((o) => gleich(o, p));
+
+async function favUmschalten(p) {
+  const l = zustand.fav.eintraege.slice();
+  const i = l.findIndex((e) => istOrt(e) && gleich(e, p));
+  if (i >= 0) l.splice(i, 1);
+  else {
+    const oben = l.findIndex((e) => !istOrt(e));
+    l.splice(oben < 0 ? l.length : oben, 0, { art: p.art || "karte", name: p.name, detail: p.detail || "", lat: p.lat, lon: p.lon });
+  }
+  if (!(await favSchreiben(l))) alert("Favoriten konnten nicht gespeichert werden.");
+}
+
+function favListe(ziel) {
+  const f = zustand.fav;
+  if (!f || !f.eintraege.length) return;
+  ziel.append(el("h2", null, "Favoriten"));
+  const box = el("div", "favs");
+  for (const e of f.eintraege) {
+    if (!istOrt(e)) { box.append(el("div", "fav-ordner", e.ordner)); continue; }
+    const b = el("button", "fav", e.name);
+    b.title = e.detail || "";
+    b.onclick = () => { setze("nach", { name: e.name, lat: e.lat, lon: e.lon, art: e.art, detail: e.detail }); suchen(); };
+    box.append(b);
+  }
+  ziel.append(box);
+}
+
 // ---------- Ansichten ----------
 let takt = null;
 function auffrischen(fn) {
@@ -255,6 +334,7 @@ async function startZeigen() {
   const ziel = $("inhalt");
   const render = async () => {
     const neu = el("div");
+    favListe(neu);
     neu.append(el("h2", null, "Abfahrten vor der Tür"));
     if (!zustand.zuhause) neu.append(el("div", "mt", "Zuhause ist nicht eingestellt (Add-on-Option web_zuhause)."));
     else if (!zustand.halte) neu.append(el("div", "mt", "Lade Haltestellen …"));
@@ -323,6 +403,11 @@ function verbindungenZeigen(rt) {
     $("zeitart").value = "ab"; $("zeit").hidden = false; $("zeit").value = lokal(t); suchen();
   };
   k.append(zur, spaeter);
+  if (zustand.fav && zustand.nach) {
+    const stern = el("button", "knopf", istFavorit(zustand.nach) ? "★ Gemerkt" : "☆ Merken");
+    stern.onclick = async () => { await favUmschalten(zustand.nach); verbindungenZeigen(rt); };
+    k.append(stern);
+  }
   neu.append(k, el("h2", null, (zustand.von ? zustand.von.name : "") + " → " + (zustand.nach ? zustand.nach.name : "")));
   if (!rt) neu.append(el("div", "mt", "Nur Fahrplan, Echtzeit gerade nicht verfügbar."));
   if (!zustand.verbindungen.length) neu.append(el("div", "mt", "Keine Verbindung gefunden."));
@@ -401,15 +486,17 @@ function vorschlaege(feld) {
   };
   const waehlen = (i) => {
     const t = treffer[i]; if (!t) return;
-    setze(feld, { name: t.name, lat: t.lat, lon: t.lon });
+    setze(feld, { name: t.name, lat: t.lat, lon: t.lon, art: t.kind || t.art, detail: t.detail });
     treffer = []; zeigen();
     if (feld === "nach" || zustand.nach) suchen(); else $("nach").focus();
   };
   const eigene = (q) => {
-    const out = [];
-    if (zustand.zuhause && "zuhause".startsWith(q.toLowerCase())) out.push({ name: "Zuhause", lat: zustand.zuhause[0], lon: zustand.zuhause[1] });
-    return out;
+    const out = [], k = q.toLowerCase();
+    if (zustand.zuhause && "zuhause".startsWith(k)) out.push({ name: "Zuhause", lat: zustand.zuhause[0], lon: zustand.zuhause[1] });
+    for (const f of favOrte()) if (!k || f.name.toLowerCase().includes(k)) out.push({ ...f, detail: "★ " + (f.detail || "Favorit") });
+    return out.slice(0, 10);
   };
+  inp.addEventListener("focus", () => { if (!inp.value.trim()) { treffer = eigene(""); aktiv = -1; zeigen(); } });
   inp.addEventListener("input", () => {
     zustand[feld] = null;
     clearTimeout(warte);
@@ -450,8 +537,9 @@ function eingabe() {
     if (!z.hidden && !z.value) z.value = lokal(new Date());
   };
   $("suche").onsubmit = (e) => { e.preventDefault(); suchen(); };
-  document.addEventListener("visibilitychange", () => {
+  document.addEventListener("visibilitychange", async () => {
     if (document.hidden) return;
+    if (zustand.fav) await favLaden(); // App kann sie geändert haben
     if (zustand.ansicht === "start") startZeigen();
     else if (zustand.ansicht === "halt") haltZeigen(zustand.haltName);
   });
@@ -469,6 +557,7 @@ function eingabe() {
     region = drin.sort((a, b) => b.zoom - a.zoom)[0] || r[0] || null;
   } catch (_) {}
   karteAufbauen(region);
+  await favLaden();
   startZeigen();
   try { await halteLaden(); } catch (e) { $("inhalt").replaceChildren(el("div", "fehler", "Haltestellen nicht ladbar (" + e.message + ").")); return; }
   if (zustand.ansicht === "start") startZeigen();

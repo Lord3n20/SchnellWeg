@@ -1,1 +1,1 @@
-SchnellWeg sucht jetzt alle 10 Sekunden still nach dem schnellsten Weg, auch wenn du gerade in den Details oder Einstellungen bist; eine selbst gewählte Verbindung bleibt gewählt. Abfahrten verschwinden nicht mehr, während der Bus noch kommt („überfällig“).
+Favoriten werden jetzt mit dem Server abgeglichen: Was du in der App oder im SchnellWeg-Panel von Home Assistant merkst, umbenennst oder löschst, ist auf beiden Seiten da. Jedes Gerät hat dabei seine eigenen Favoriten.

@@ -755,3 +755,23 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   vorhandenen, höchstens 5 min alten Stand (App oder Web gerade offen), sonst Fahrplan; der Endpunkt ruft nie selbst ab.
 - Abfahrten im Browser alle 30 s nur bei sichtbarer Seite (wie App, D-05).
 - Status: umgesetzt (routing-core 0.1.59).
+
+## D-57 Favoriten je Gerät über den Server abgleichen (06.12.)
+- Betreiber 06.12.: Favoriten zwischen App und Web-Oberfläche (D-56) abgleichen, **beidseitig**, **jedes Zertifikat
+  für sich**.
+- Wer fragt: NPM reicht den Namen des Client-Zertifikats (`$ssl_client_s_dn`) im Kopf `X-SchnellWeg-Nutzer` weiter
+  (eigener `location /`-Block in den Zusatzeinstellungen des Proxy-Hosts, weil `proxy_set_header` auf Serverebene von
+  NPMs proxy.conf verdeckt würde; NPM hat kein headers-more). routing-core glaubt dem Kopf nur aus `-nutzer_von`
+  (Standard 172.30.33.0/24, Add-on-Netz); die Web-Oberfläche (nur Ingress) gilt als `-web_nutzer` (Add-on-Option).
+  Namen nur `[a-z0-9_-]{1,32}`, sonst 403 `nutzer_unbekannt`.
+- Ablage: `/data/favoriten/<name>.json` (im HA-Backup), Version + Einträge wie `favoriten.json` der App (Orte mit
+  Art/Name/Detail/Koordinaten, Ordner-Überschriften), höchstens 500 Einträge, atomar geschrieben.
+- API: `GET /v1/favoriten` → `{version, eintraege}`; `PUT /v1/favoriten {basis, eintraege}` → `{version}` oder 409
+  `konflikt` mit aktuellem Stand.
+- Abgleich: App merkt sich Version und Stand des letzten Abgleichs (`favoriten_sync.json`); schickt Änderungen 2 s
+  nach der letzten, holt beim Start und wenn die App wieder vorne ist (kein Polling, D-05). Bei Konflikt werden die
+  eigenen Änderungen seit dem letzten Abgleich auf den Serverstand angewandt: gelöscht/umbenannt/neu je Ort (gleicher
+  Ort ≈ 20 m), gelöschte Ordner (Inhalt nach oben), neue Ordner; Reihenfolge sonst vom Server. Web gleich (JS).
+  Kennt der Server das Gerät nicht (ältere Fassung, kein Kopf), bleibt die App still lokal.
+- Datenschutz: Favoriten sind persönliche Orte; sie liegen nur auf dem eigenen Server, nie im Repo, nicht in Logs.
+- Status: umgesetzt (routing-core 0.1.60, App 0.2.22).

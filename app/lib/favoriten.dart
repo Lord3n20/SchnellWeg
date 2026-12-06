@@ -1,6 +1,10 @@
-// Favoriten: gemerkte Ziele (Name, Art, Koordinaten), nur auf dem Handy (favoriten.json im App-Ordner).
+// Favoriten: gemerkte Ziele (Name, Art, Koordinaten) in favoriten.json im App-Ordner; seit D-57 je Gerät
+// (Client-Zertifikat) mit dem Server abgeglichen, auch mit der Web-Oberfläche. Stand des letzten Abgleichs in
+// favoriten_sync.json; bei Konflikt (anderes Gerät hat geschrieben) werden die eigenen Änderungen seit dem letzten
+// Abgleich auf den Serverstand angewandt (zusammenfuehren).
 // Stern in der Zielsuche und auf der Startseite; gedrückt halten → umbenennen, in Ordner, löschen. Reihenfolge und
 // Ordner auf der Seite „Favoriten ordnen“ (ziehen).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -45,36 +49,133 @@ class Favoriten extends ChangeNotifier {
   void resetFuerTest() => _geladen = false;
 
   static Future<File> _datei() async => File('${(await getApplicationSupportDirectory()).path}/favoriten.json');
+  static Future<File> _syncDatei() async =>
+      File('${(await getApplicationSupportDirectory()).path}/favoriten_sync.json');
 
   Future<void> laden() async {
     if (_geladen) return;
     _geladen = true;
     try {
-      eintraege = [
-        for (final j in (jsonDecode(await (await _datei()).readAsString()) as List).cast<Map<String, dynamic>>())
-          if (j['ordner'] case final String n)
-            FavOrdner(n)
-          else
-            Ort(j['art'] as String, j['name'] as String, j['detail'] as String? ?? '', (j['lat'] as num).toDouble(),
-                (j['lon'] as num).toDouble())
-      ];
+      eintraege = ausJson(jsonDecode(await (await _datei()).readAsString()) as List);
     } on FileSystemException {
       // noch keine
     } on FormatException {
       eintraege = [];
     }
+    try {
+      final j = jsonDecode(await (await _syncDatei()).readAsString()) as Map<String, dynamic>;
+      _version = (j['version'] as num).toInt();
+      _offen = j['offen'] as bool? ?? false;
+      _basis = ausJson(j['basis'] as List? ?? const []);
+    } on FileSystemException {
+      _offen = eintraege.isNotEmpty; // noch nie abgeglichen: alles Vorhandene ist neu
+    } on FormatException {
+      _offen = true;
+    } on TypeError {
+      _offen = true;
+    }
     notifyListeners();
   }
 
+  static List<Object> ausJson(List l) => [
+        for (final j in l.cast<Map>())
+          if (j['ordner'] case final String n)
+            FavOrdner(n)
+          else
+            Ort(j['art'] as String? ?? 'ort', j['name'] as String, j['detail'] as String? ?? '',
+                (j['lat'] as num).toDouble(), (j['lon'] as num).toDouble())
+      ];
+
+  static List<Map<String, Object>> alsJson(List<Object> l) => [
+        for (final e in l)
+          if (e is Ort)
+            {'art': e.art, 'name': e.name, 'detail': e.detail, 'lat': e.lat, 'lon': e.lon}
+          else
+            {'ordner': (e as FavOrdner).name}
+      ];
+
   Future<void> _speichern() async {
     notifyListeners();
-    await (await _datei()).writeAsString(jsonEncode([
-      for (final e in eintraege)
-        if (e is Ort)
-          {'art': e.art, 'name': e.name, 'detail': e.detail, 'lat': e.lat, 'lon': e.lon}
-        else
-          {'ordner': (e as FavOrdner).name}
-    ]));
+    _aenderung++;
+    _offen = true;
+    await _lokalSchreiben();
+    _schieben?.cancel();
+    _schieben = Timer(const Duration(seconds: 2), abgleichen);
+  }
+
+  Future<void> _lokalSchreiben() async {
+    await (await _datei()).writeAsString(jsonEncode(alsJson(eintraege)));
+    await (await _syncDatei())
+        .writeAsString(jsonEncode({'version': _version, 'offen': _offen, 'basis': alsJson(_basis)}));
+  }
+
+  // ---------- Abgleich mit dem Server (D-57) ----------
+
+  /// Zugang zum Server; null = kein Abgleich (noch nicht eingerichtet).
+  Api? api;
+  int _version = 0; // Serverversion des letzten Abgleichs
+  List<Object> _basis = []; // Stand des letzten Abgleichs, für das Zusammenführen
+  bool _offen = false; // lokale Änderungen seit dem letzten Abgleich
+  int _aenderung = 0; // zählt lokale Änderungen, damit eine Änderung während des Abgleichs nicht verloren geht
+  Future<void>? _laeuft;
+  Timer? _schieben;
+  bool _aus = false; // Server kennt dieses Gerät nicht (ältere Fassung oder ohne Zuordnung): nicht weiter fragen
+
+  /// Holt den Serverstand und schickt eigene Änderungen; Fehler (offline …) bleiben still, der nächste Anlass
+  /// (Änderung, App wieder vorne) versucht es erneut.
+  Future<void> abgleichen() => _laeuft ??= _abgleichen().whenComplete(() => _laeuft = null);
+
+  Future<void> _abgleichen() async {
+    final a = api;
+    if (a == null || _aus) return;
+    await laden();
+    try {
+      var (v, roh) = await a.favoritenLesen();
+      var server = ausJson(roh);
+      for (var versuch = 0; versuch < 3; versuch++) {
+        if (!_offen) {
+          if (v != _version) {
+            eintraege = server;
+            _version = v;
+            _basis = List.of(server);
+            await _lokalSchreiben();
+            notifyListeners();
+          }
+          return;
+        }
+        final nr = _aenderung;
+        final ziel = v == _version ? List.of(eintraege) : zusammenfuehren(_basis, eintraege, server);
+        try {
+          final neu = await a.favoritenSchreiben(v, alsJson(ziel));
+          _version = neu;
+          _basis = List.of(ziel);
+          if (_aenderung == nr) {
+            eintraege = ziel;
+            _offen = false;
+          } // sonst hat sich lokal inzwischen etwas geändert: bleibt offen, der Timer schickt es
+          await _lokalSchreiben();
+          notifyListeners();
+          return;
+        } on ApiFehler catch (f) {
+          final d = f.daten;
+          if (f.art != 'konflikt' || d == null) rethrow;
+          v = (d['version'] as num).toInt();
+          server = ausJson(d['eintraege'] as List? ?? const []);
+        }
+      }
+    } on ApiFehler catch (f) {
+      if (f.art == 'nutzer_unbekannt' || f.art == 'http_404' || f.art == 'http_405') _aus = true;
+    } on TypeError {
+      // unerwartete Antwort: beim nächsten Anlass erneut
+    }
+  }
+
+  @visibleForTesting
+  void syncFuerTest({int version = 0, List<Object>? basis, bool offen = false}) {
+    _version = version;
+    _basis = basis ?? [];
+    _offen = offen;
+    _aus = false;
   }
 
   /// Gleicher Ort = höchstens ~20 m auseinander (Name kann umbenannt sein).
@@ -177,6 +278,44 @@ class Favoriten extends ChangeNotifier {
   }
 
   bool _inOrdner(int i) => eintraege.sublist(0, i).any((e) => e is FavOrdner);
+}
+
+bool _gleich(Ort a, Ort b) => (a.lat - b.lat).abs() < 2e-4 && (a.lon - b.lon).abs() < 3e-4;
+
+/// Wendet die lokalen Änderungen seit [basis] auf den Serverstand an (D-57): lokal gelöschte Orte und Ordner fallen
+/// weg (Inhalt eines gelöschten Ordners rückt nach oben), lokal umbenannte Orte heißen wie lokal, lokal neue Orte
+/// kommen ans Ende der Favoriten ohne Ordner, lokal neue Ordner ans Ende. Reihenfolge sonst wie auf dem Server.
+List<Object> zusammenfuehren(List<Object> basis, List<Object> lokal, List<Object> server) {
+  final bOrte = basis.whereType<Ort>().toList(), lOrte = lokal.whereType<Ort>().toList();
+  final bOrdner = basis.whereType<FavOrdner>().map((o) => o.name).toSet();
+  final lOrdner = lokal.whereType<FavOrdner>().map((o) => o.name).toSet();
+  final geloescht = bOrte.where((o) => !lOrte.any((x) => _gleich(x, o))).toList();
+  final neu = lOrte.where((o) => !bOrte.any((x) => _gleich(x, o))).toList();
+  final weg = bOrdner.difference(lOrdner);
+
+  final out = <Object>[];
+  final nachOben = <Ort>[];
+  var imWeg = false;
+  for (final e in server) {
+    if (e is FavOrdner) {
+      imWeg = weg.contains(e.name);
+      if (!imWeg) out.add(e);
+      continue;
+    }
+    final o = e as Ort;
+    if (geloescht.any((x) => _gleich(x, o))) continue;
+    final l = lOrte.where((x) => _gleich(x, o)).firstOrNull;
+    final b = bOrte.where((x) => _gleich(x, o)).firstOrNull;
+    final ort = l != null && b != null && l.name != b.name ? Ort(o.art, l.name, o.detail, o.lat, o.lon) : o;
+    (imWeg ? nachOben : out).add(ort);
+  }
+  final dazu = [...nachOben, ...neu.where((n) => !out.any((x) => x is Ort && _gleich(x, n)))];
+  final oben = out.indexWhere((e) => e is FavOrdner);
+  out.insertAll(oben < 0 ? out.length : oben, dazu);
+  for (final n in lOrdner.difference(bOrdner)) {
+    if (!out.any((e) => e is FavOrdner && e.name == n)) out.add(FavOrdner(n));
+  }
+  return out;
 }
 
 Future<String?> _nameFragen(BuildContext context, String titel, String text) async {

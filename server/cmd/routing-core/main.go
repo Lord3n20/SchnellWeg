@@ -83,6 +83,9 @@ func main() {
 	bummel := flag.String("bummel", "/data/bummel.json", "Bewertungen der Bummelrunde (D-51), leer = aus; liegt im Add-on-Ordner /data (im HA-Backup)")
 	web := flag.String("web", "172.30.32.2,172.30.32.1", "Web-Oberfläche (D-56) nur für diese Adressen, durch Komma getrennt (HA-Ingress und HA Core), leer = aus")
 	webZuhause := flag.String("web_zuhause", "", "Breite,Länge für „Abfahrten vor der Tür“ in der Web-Oberfläche (nur Add-on-Option, nie im Repo)")
+	favoriten := flag.String("favoriten", "/data/favoriten", "Ordner für Favoriten je Gerät (D-57), leer = aus; liegt in /data (im HA-Backup)")
+	webNutzer := flag.String("web_nutzer", "", "Zertifikatsname (CN), dessen Favoriten die Web-Oberfläche nutzt (D-57), leer = keine")
+	nutzerVon := flag.String("nutzer_von", "172.30.33.0/24", "Netze, aus denen der Kopf "+api.NutzerKopf+" gilt (NPM), durch Komma getrennt")
 	options := flag.String("options", "", "JSON-Datei mit Optionen (HA-Add-on: /data/options.json)")
 	flag.Parse()
 	log.SetFlags(0)
@@ -177,6 +180,11 @@ func main() {
 		}
 	}
 	srv.WebZuhause = api.ParseZuhause(*webZuhause)
+	srv.WebNutzer = strings.ToLower(strings.TrimSpace(*webNutzer))
+	srv.NutzerVon = api.ParseNetze(*nutzerVon)
+	if *favoriten != "" {
+		srv.Favoriten = &api.Favoriten{Ordner: rel(*favoriten)}
+	}
 	if *bummel != "" {
 		srv.Bummel = &api.Bummel{Pfad: rel(*bummel)}
 	}
