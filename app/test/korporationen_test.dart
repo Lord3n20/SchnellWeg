@@ -6,12 +6,17 @@ import 'package:schnellweg/korporationen.dart';
 void main() {
   final liste = Korporationen.lesen(File('assets/korporationen.json').readAsStringSync());
 
-  test('Liste aus dem App-Paket liegt in der Region', () {
-    expect(liste.length, greaterThan(20));
+  test('Liste aus dem App-Paket: Deutschland, Österreich, Schweiz (und Löwen)', () {
+    expect(liste.length, greaterThan(500));
     for (final k in liste) {
       expect(k.name, isNotEmpty);
-      expect(k.lat, inInclusiveRange(50.38, 51.12));
-      expect(k.lon, inInclusiveRange(5.45, 7.25));
+      expect(k.lat, inInclusiveRange(45.5, 55.2));
+      expect(k.lon, inInclusiveRange(4.0, 17.3));
+    }
+    final bei = (double lat, double lon) => Korporationen.instanz.naechste(lat, lon, n: 1, bisMeter: 10000);
+    Korporationen.instanz.liste = liste;
+    for (final (lat, lon) in [(52.52, 13.40), (48.14, 11.58), (50.94, 6.96), (48.21, 16.37)]) {
+      expect(bei(lat, lon), isNotEmpty); // Berlin, München, Köln, Wien
     }
   });
 
@@ -22,7 +27,7 @@ void main() {
     for (var i = 1; i < nah.length; i++) {
       expect(nah[i].$2, greaterThanOrEqualTo(nah[i - 1].$2));
     }
-    expect(Korporationen.instanz.naechste(52.52, 13.40), isEmpty); // Berlin: nichts in 25 km
+    expect(Korporationen.instanz.naechste(54.6, 4.0), isEmpty); // Nordsee: nichts in 25 km
   });
 
   test('Suche über Name und Anschrift', () {

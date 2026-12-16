@@ -16,7 +16,8 @@ import 'regionen.dart';
 
 const _platteMax = 150 << 20; // Plattencache höchstens so groß
 const _frisch = Duration(days: 30); // ältere Kacheln werden neu geholt (alte bleiben bis dahin sichtbar)
-const _gleichzeitig = 4; // Kachelabrufe parallel (eigene Verbindungen, Routenabfragen bleiben frei)
+const _gleichzeitig = 8; // Kachelabrufe parallel (eigene Verbindungen, Routenabfragen bleiben frei)
+const _welleMs = 40; // Anfragen mit weniger Abstand gehören zu einem Bildaufbau
 
 class Kacheln {
   Kacheln._();
@@ -27,7 +28,9 @@ class Kacheln {
   Directory? _ordner;
   int _belegt = -1; // Plattencache in Bytes, -1 = noch nicht gezählt
   int _laeuft = 0;
-  final _warten = <Completer<void>>[];
+  final _warten = <_Wartend>[];
+  int _welle = 0, _nr = 0;
+  DateTime _zuletzt = DateTime(0);
   final stand = ValueNotifier(0); // ändert sich mit dem Zugang: Kacheln neu holen
 
   /// Mit dem (neuen) Zugang starten; räumt beim ersten Mal die alten Offline-Karten weg.
@@ -72,10 +75,13 @@ class Kacheln {
     } catch (_) {}
     var abgebrochen = false;
     abbruch?.then((_) => abgebrochen = true);
-    await _platz();
+    if (!await _platz(abbruch)) {
+      if (alt != null) return alt;
+      throw const _Abbruch();
+    }
     try {
       if (abgebrochen) throw const _Abbruch();
-      final daten = await _laden(z, x, y, s);
+      final daten = await _laden(z, x, y, s, abbruch);
       _speichern(f, daten).ignore();
       return daten;
     } catch (e) {
@@ -86,31 +92,54 @@ class Kacheln {
     }
   }
 
-  Future<void> _platz() async {
+  /// Wartet auf einen freien Abruf; false, wenn die Kachel vorher abgebrochen wurde (nicht mehr sichtbar).
+  Future<bool> _platz(Future<void>? abbruch) async {
     if (_laeuft < _gleichzeitig) {
       _laeuft++;
+      return true;
+    }
+    final jetzt = DateTime.now();
+    if (jetzt.difference(_zuletzt).inMilliseconds > _welleMs) _welle++;
+    _zuletzt = jetzt;
+    final w = _Wartend(_welle, _nr++);
+    _warten.add(w);
+    abbruch?.then((_) {
+      if (_warten.remove(w)) w.c.complete(false); // aus der Schlange, ohne einen Platz zu belegen
+    });
+    return w.c.future; // _frei() übergibt den Platz direkt
+  }
+
+  /// Gibt den Platz weiter: an den neuesten Bildaufbau (da schaut der Nutzer gerade hin), darin in Anfragereihenfolge
+  /// (flutter_map fragt von der Mitte nach außen).
+  void _frei() {
+    if (_warten.isEmpty) {
+      _laeuft--;
       return;
     }
-    final c = Completer<void>();
-    _warten.add(c);
-    await c.future; // _frei() übergibt den Platz direkt
-  }
-
-  void _frei() {
-    if (_warten.isNotEmpty) {
-      _warten.removeLast().complete(); // neueste zuerst: das ist, wo der Nutzer gerade hinschaut
-    } else {
-      _laeuft--;
+    var b = _warten.first;
+    for (final w in _warten) {
+      if (w.welle > b.welle || (w.welle == b.welle && w.nr < b.nr)) b = w;
     }
+    _warten.remove(b);
+    b.c.complete(true);
   }
 
-  Future<Uint8List> _laden(int z, int x, int y, int s) async {
+  Future<Uint8List> _laden(int z, int x, int y, int s, Future<void>? abbruch) async {
     final http = _http, basis = _basis;
     if (http == null || basis == null) throw const _Abbruch();
     final req = await http.getUrl(basis.resolve('/v1/karte/$z/$x/$y.png?s=$s')).timeout(const Duration(seconds: 15));
+    // nicht mehr sichtbar (verschoben, gezoomt): Abruf abbrechen, damit der Platz sofort frei wird
+    var fertig = false; // danach gehört die Verbindung wieder dem Pool: nicht mehr abbrechen
+    abbruch?.then((_) {
+      if (fertig) return;
+      try {
+        req.abort(const _Abbruch());
+      } catch (_) {}
+    });
     final res = await req.close().timeout(const Duration(seconds: 15));
     final daten = (await res.fold(BytesBuilder(copy: false), (b, d) => b..add(d)).timeout(const Duration(seconds: 20)))
         .takeBytes();
+    fertig = true;
     if (res.statusCode != 200 || daten.isEmpty) throw HttpException('karte ${res.statusCode}');
     return daten;
   }
@@ -186,6 +215,12 @@ class Kacheln {
     } catch (_) {}
     return n;
   }
+}
+
+class _Wartend {
+  final int welle, nr;
+  final c = Completer<bool>();
+  _Wartend(this.welle, this.nr);
 }
 
 class _Abbruch implements Exception {
