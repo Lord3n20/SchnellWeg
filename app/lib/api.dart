@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'regionen.dart';
 import 'standort.dart';
 import 'zugang.dart';
 
@@ -350,6 +351,21 @@ class Api {
   Future<int> favoritenSchreiben(int basis, List eintraege) async {
     final (_, _, daten) = await _anfrage('PUT', '/v1/favoriten', body: {'basis': basis, 'eintraege': eintraege});
     return ((jsonDecode(utf8.decode(daten)) as Map)['version'] as num).toInt();
+  }
+
+  /// Kartenregionen des Servers (D-58/D-59) mit Status und Fortschritt.
+  Future<List<Region>> kartenRegionen() async {
+    final (_, _, daten) = await _anfrage('GET', '/v1/karte/regionen');
+    return [
+      for (final r in (jsonDecode(utf8.decode(daten)) as Map)['regionen'] as List? ?? const [])
+        Region.json((r as Map).cast<String, dynamic>())
+    ];
+  }
+
+  /// Bittet den Server, eine Region zu laden; Antwort 202 mit dem neuen Status.
+  Future<Region> karteRegionLaden(String id) async {
+    final (_, _, daten) = await _anfrage('POST', '/v1/karte/regionen/${Uri.encodeComponent(id)}');
+    return Region.json((jsonDecode(utf8.decode(daten)) as Map).cast<String, dynamic>());
   }
 
   Future<void> bummelBewerten(Map<String, dynamic> stimme) async {

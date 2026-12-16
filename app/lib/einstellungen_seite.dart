@@ -3,12 +3,12 @@
 import 'package:flutter/material.dart';
 
 import 'aktualisieren.dart';
-import 'api.dart';
 import 'darstellung.dart';
 import 'einstellungen.dart';
 import 'favoriten.dart';
 import 'losgehen.dart';
 import 'plattform.dart';
+import 'regionen.dart';
 import 'tempo.dart';
 import 'tempo_messen.dart';
 import 'zugang.dart';
@@ -86,6 +86,12 @@ class _EinstellungenSeiteState extends State<EinstellungenSeite> {
           onTap: () => favoritenOrdnen(context),
         ),
         _Punkt(
+          icon: Icons.map_outlined,
+          titel: 'Kartenregionen',
+          unter: 'welche Gegenden der Server zeichnen kann',
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RegionenSeite())),
+        ),
+        _Punkt(
           icon: Icons.key,
           titel: 'Zugang',
           unter: _zugang?.basis.host ?? 'nicht eingerichtet',
@@ -105,6 +111,89 @@ class _EinstellungenSeiteState extends State<EinstellungenSeite> {
   }
 }
 
+/// Kartenregionen des Servers (D-58): Status, Fortschritt, Knopf zum Laden. Fragt nur, solange sie offen ist.
+class RegionenSeite extends StatefulWidget {
+  const RegionenSeite({super.key});
+
+  @override
+  State<RegionenSeite> createState() => _RegionenSeiteState();
+}
+
+class _RegionenSeiteState extends State<RegionenSeite> {
+  bool _beobachtet = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sichtbar = TickerMode.of(context);
+    if (sichtbar != _beobachtet) {
+      _beobachtet = sichtbar;
+      sichtbar ? Regionen.instanz.beobachten() : Regionen.instanz.loslassen();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_beobachtet) Regionen.instanz.loslassen();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Kartenregionen')),
+      body: ListenableBuilder(
+        listenable: Regionen.instanz,
+        builder: (context, _) {
+          final reg = Regionen.instanz;
+          final l = [...reg.liste]..sort((a, b) => a.id == 'uebersicht' ? -1 : b.id == 'uebersicht' ? 1 : a.name.compareTo(b.name));
+          if (l.isEmpty) {
+            return Center(
+              child: reg.fehler == null
+                  ? const CircularProgressIndicator()
+                  : Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(reg.fehler == 'zertifikat' ? 'Zugang abgelehnt' : 'Server nicht erreichbar'),
+                      TextButton(onPressed: reg.holen, child: const Text('Erneut versuchen')),
+                    ]),
+            );
+          }
+          return RefreshIndicator(
+            onRefresh: reg.holen,
+            child: ListView(children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text('Die Karte zeichnet der Server. Fehlt ihm eine Gegend, kannst du sie hier nachladen; '
+                    'auf dem Handy wird dafür nichts gespeichert.'),
+              ),
+              for (final r in l)
+                ListTile(
+                  leading: Icon(switch (r.status) {
+                    'da' => Icons.check_circle_outline,
+                    'fehler' => Icons.error_outline,
+                    'laedt' || 'wartet' => Icons.cloud_download_outlined,
+                    _ => Icons.cloud_off_outlined,
+                  }),
+                  title: Text(r.name),
+                  subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(regionText(r)),
+                    if (r.status == 'laedt')
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: LinearProgressIndicator(value: r.fortschritt),
+                      ),
+                  ]),
+                  trailing: r.status == 'fehlt' || r.status == 'fehler'
+                      ? TextButton(onPressed: () => reg.laden(r.id), child: const Text('Laden'))
+                      : null,
+                ),
+            ]),
+          );
+        },
+      ),
+    );
+  }
+}
+
 class _Punkt extends StatelessWidget {
   final IconData icon;
   final String titel, unter;
@@ -119,27 +208,4 @@ class _Punkt extends StatelessWidget {
         trailing: const Icon(Icons.chevron_right),
         onTap: onTap,
       );
-}
-
-class _Ueberschrift extends StatelessWidget {
-  final String text;
-  final String? rechts;
-  const _Ueberschrift(this.text, {this.rechts});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-      child: Row(children: [
-        Expanded(child: Text(text, style: t.textTheme.labelLarge?.copyWith(color: t.colorScheme.primary))),
-        if (rechts != null) Text(rechts!, style: t.textTheme.bodySmall),
-      ]),
-    );
-  }
-}
-
-String _datum(DateTime d) {
-  final l = d.toLocal();
-  return '${l.day}.${l.month}.${l.year}';
 }

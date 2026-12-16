@@ -22,6 +22,7 @@ import 'favoriten.dart';
 import 'halte_db.dart';
 import 'karte.dart';
 import 'kacheln.dart';
+import 'regionen.dart';
 import 'korporationen.dart';
 import 'lernen.dart';
 import 'losgehen.dart';
@@ -305,6 +306,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
       });
     });
     Kacheln.instanz.start(_api!);
+    Regionen.instanz.start(_api!);
     Aktualisieren.instanz.start(_api!);
     _kurzbefehlAbholen();
   }

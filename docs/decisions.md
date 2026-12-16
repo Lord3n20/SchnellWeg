@@ -792,4 +792,11 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   Download im Hintergrund), `/v1/map`-Abruf. Alte `karten/*.pmtiles` (und `karte.pmtiles` vor D-20) löscht die App
   beim Start; Favoriten, Einstellungen und übrige Daten bleiben unberührt.
 - Ohne Netz zeigt die Karte nur, was im Plattencache liegt (bewusst: kein GB-Download mehr).
+- Regionen (routing-core D-59): `GET /v1/karte/regionen` → `{regionen:[{id,name,box,zoom,vorab,status,fortschritt,
+  bytes,stand,fehler}]}`, `POST /v1/karte/regionen/{id}` → 202 + Region. `lib/regionen.dart`: liegt die Kartenmitte
+  (ab Zoom 10) nur in Regionen ohne Status `da` (kleinste Box, Übersicht ausgenommen), zeigt die Karte oben
+  „<Name> fehlt“ mit Knopf „Auf den Server laden“ (POST), danach Fortschritt; Einstellungen → „Kartenregionen“
+  listet alle mit Status/Fortschritt und Knopf „Laden“ (bei `fehlt`/`fehler`). Fortschritt alle 3 s nur, solange
+  eine Region `laedt`/`wartet`, eine Ansicht mit Regionen sichtbar ist (TickerMode) und die App vorne ist; sonst
+  höchstens alle 5 min beim Öffnen. Wird eine Region `da`, wirft die App deren Kacheln aus dem Plattencache.
 - Status: umgesetzt (App 0.2.23).

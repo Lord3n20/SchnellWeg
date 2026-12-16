@@ -3,6 +3,7 @@
 // Speicher-Cache: Flutters ImageCache (begrenzt), Plattencache: Cache-Ordner, höchstens [_platteMax], älteste zuerst raus.
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
+import 'regionen.dart';
 
 const _platteMax = 150 << 20; // Plattencache höchstens so groß
 const _frisch = Duration(days: 30); // ältere Kacheln werden neu geholt (alte bleiben bis dahin sichtbar)
@@ -145,6 +147,34 @@ class Kacheln {
     }
     _belegt = n;
   }
+
+  /// Region ist auf dem Server neu da: Kacheln aus ihrem Gebiet, die vorher leer oder grob kamen, von der Platte
+  /// werfen und alle Kacheln neu anfordern.
+  Future<void> vergessen(Region r) async {
+    try {
+      await for (final e in (await _ordnerHolen()).list()) {
+        if (e is! File || !e.path.endsWith('.png')) continue;
+        final t = e.uri.pathSegments.last.replaceAll('.png', '').split('-');
+        if (t.length != 4) continue;
+        final z = int.tryParse(t[1]), x = int.tryParse(t[2]), y = int.tryParse(t[3]);
+        if (z == null || x == null || y == null || !_ueberlappt(z, x, y, r)) continue;
+        try {
+          await e.delete();
+        } catch (_) {}
+      }
+    } catch (_) {}
+    _belegt = -1;
+    stand.value++;
+  }
+
+  static bool _ueberlappt(int z, int x, int y, Region r) {
+    final n = 1 << z;
+    double lon(int x) => x / n * 360 - 180;
+    double lat(int y) => atan(_sinh(pi * (1 - 2 * y / n))) * 180 / pi;
+    return lon(x) <= r.maxLon && lon(x + 1) >= r.minLon && lat(y + 1) <= r.maxLat && lat(y) >= r.minLat;
+  }
+
+  static double _sinh(double v) => (exp(v) - exp(-v)) / 2;
 
   /// Plattencache in Bytes.
   Future<int> belegt() async {

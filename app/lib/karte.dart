@@ -11,6 +11,7 @@ import 'api.dart';
 import 'darstellung.dart';
 import 'kacheln.dart';
 import 'korporationen.dart';
+import 'regionen.dart';
 
 const _blickVersatz = 0.2; // Standort so viel der Kartenhöhe unter der Mitte
 const _treffer = 24.0; // so viele Pixel um den Finger gilt ein Antippen als Treffer auf eine Haltestelle
@@ -92,11 +93,14 @@ class _KarteState extends State<Karte> {
   bool _folgen = true; // Ausschnitt passt sich an, bis der Nutzer selbst verschiebt
   ServerKacheln? _quelle;
   bool _fahnen = false; // nah genug für die Studentenverbindungen
+  Region? _hinweis; // Ausschnitt liegt in einer Region, die dem Server fehlt (oder lädt)
+  bool _beobachtet = false; // bei Regionen angemeldet, solange die Karte sichtbar ist
 
   @override
   void initState() {
     super.initState();
     Kacheln.instanz.stand.addListener(_zugangGeaendert);
+    Regionen.instanz.addListener(_regionenGeaendert);
     final cache = PaintingBinding.instance.imageCache; // Kacheln ~1 MB je Bild: Speicher begrenzen
     if (cache.maximumSizeBytes > 64 << 20) cache.maximumSizeBytes = 64 << 20;
     widget.fahrblick?.addListener(_blickGeaendert);
@@ -117,8 +121,25 @@ class _KarteState extends State<Karte> {
   @override
   void dispose() {
     Kacheln.instanz.stand.removeListener(_zugangGeaendert);
+    Regionen.instanz.removeListener(_regionenGeaendert);
+    if (_beobachtet) Regionen.instanz.loslassen();
     widget.fahrblick?.removeListener(_blickGeaendert);
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // verdeckte Seiten (andere Route darüber) haben TickerMode aus: dann keinen Fortschritt abfragen
+    final sichtbar = TickerMode.of(context);
+    if (sichtbar != _beobachtet) {
+      _beobachtet = sichtbar;
+      sichtbar ? Regionen.instanz.beobachten() : Regionen.instanz.loslassen();
+    }
+  }
+
+  void _regionenGeaendert() {
+    if (_bereit && mounted) _pruefeRegion(_kamera.camera);
   }
 
   void _zugangGeaendert() {
@@ -127,7 +148,13 @@ class _KarteState extends State<Karte> {
 
   void _pruefeRegion(MapCamera c) {
     final fahnen = c.zoom >= _korporationenAb;
-    if (fahnen != _fahnen) setState(() => _fahnen = fahnen);
+    final m = c.center, h = Regionen.instanz.hinweis(m.latitude, m.longitude, c.zoom);
+    if (fahnen != _fahnen || h?.id != _hinweis?.id || h?.status != _hinweis?.status || h?.fortschritt != _hinweis?.fortschritt) {
+      setState(() {
+        _fahnen = fahnen;
+        _hinweis = h;
+      });
+    }
   }
 
   /// Standort liegt auf dem Bildschirm unter der Mitte (Pfeil in [build]), damit man vorausblickt.
@@ -294,6 +321,13 @@ class _KarteState extends State<Karte> {
             ),
           ),
         ),
+      if (_hinweis != null && widget.fahrblick == null)
+        Positioned(
+          left: 8,
+          right: 8,
+          top: 8,
+          child: SafeArea(bottom: false, child: Center(child: _RegionHinweis(_hinweis!))),
+        ),
       if (widget.standort != null && widget.fahrblick == null)
         Positioned(
           right: 8,
@@ -329,4 +363,54 @@ class _Hinweis extends StatelessWidget {
           child: const Text('© OpenStreetMap', style: TextStyle(fontSize: 10)),
         ),
       );
+}
+
+/// Hinweis oben auf der Karte: Region fehlt dem Server (Knopf lädt sie), lädt gerade (Fortschritt) oder scheiterte.
+class _RegionHinweis extends StatelessWidget {
+  final Region r;
+  const _RegionHinweis(this.r);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final laedt = r.laeuft;
+    return Material(
+      color: t.colorScheme.surfaceContainerHigh,
+      elevation: 2,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(laedt ? Icons.cloud_download_outlined : Icons.map_outlined, size: 20, color: t.colorScheme.primary),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                switch (r.status) {
+                  'laedt' => '${r.name} wird auf den Server geladen · ${(r.fortschritt * 100).floor()} %',
+                  'wartet' => '${r.name} wartet aufs Laden',
+                  'fehler' => '${r.name}: Laden fehlgeschlagen',
+                  _ => '${r.name} fehlt',
+                },
+                style: t.textTheme.bodyMedium,
+              ),
+              if (r.status == 'laedt')
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: LinearProgressIndicator(value: r.fortschritt),
+                ),
+            ]),
+          ),
+          if (!laedt) ...[
+            const SizedBox(width: 4),
+            TextButton(
+              onPressed: () => Regionen.instanz.laden(r.id),
+              child: Text(r.status == 'fehler' ? 'Erneut laden' : 'Auf den Server laden'),
+            ),
+          ] else
+            const SizedBox(width: 6),
+        ]),
+      ),
+    );
+  }
 }

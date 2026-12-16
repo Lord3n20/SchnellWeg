@@ -19,6 +19,7 @@
 ```
 
 ## Startseite – Route ausgewählt
+- Liegt der Ausschnitt in einer Region, die dem Server fehlt: oben Hinweis „<Name> fehlt“ + „Auf den Server laden“, danach Fortschritt (D-58). Einstellungen → Kartenregionen listet alle.
 - Karte zeigt die Route (Fuß gestrichelt, Bus/Bahn farbig nach Linie, Umstiege als Punkte).
 - Statt „Haltestellen in der Nähe“ eine **kurze Zusammenfassung**, z. B.
   `🚶 4 min → 33 Elisenbrunnen 12:41 (+1) → 🚶 2 min → an 13:02 · 1 Umstieg · Ampel grün`.
