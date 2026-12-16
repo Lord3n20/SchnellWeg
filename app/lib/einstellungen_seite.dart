@@ -1,16 +1,14 @@
-// Einstellungen als Menü mit Unterpunkten: Tempo-Profile, Offline-Karten (laden/löschen, belegter Platz), Darstellung,
+// Einstellungen als Menü mit Unterpunkten: Tempo-Profile, Darstellung,
 // Losgeh-Wecker, Favoriten, Zugang, App-Update.
 import 'package:flutter/material.dart';
 
 import 'aktualisieren.dart';
-import 'api.dart';
 import 'darstellung.dart';
 import 'einstellungen.dart';
 import 'favoriten.dart';
-import 'karte.dart' show groesse;
-import 'kartenlager.dart';
 import 'losgehen.dart';
 import 'plattform.dart';
+import 'regionen.dart';
 import 'tempo.dart';
 import 'tempo_messen.dart';
 import 'zugang.dart';
@@ -33,7 +31,7 @@ class EinstellungenSeite extends StatefulWidget {
   State<EinstellungenSeite> createState() => _EinstellungenSeiteState();
 }
 
-class _EinstellungenSeiteState extends State<EinstellungenSeite> with _LagerBeobachten {
+class _EinstellungenSeiteState extends State<EinstellungenSeite> {
   late TempoProfil _tempo = widget.tempo;
   late Zugang? _zugang = widget.zugang;
 
@@ -54,8 +52,6 @@ class _EinstellungenSeiteState extends State<EinstellungenSeite> with _LagerBeob
 
   @override
   Widget build(BuildContext context) {
-    final n = lager.regionen.where((r) => r.id != uebersicht && lager.hat(r.id)).length;
-    final laeuft = lager.laedt.keys.any((id) => id != uebersicht);
     return Scaffold(
       appBar: AppBar(title: const Text('Einstellungen')),
       body: ListView(children: [
@@ -64,16 +60,6 @@ class _EinstellungenSeiteState extends State<EinstellungenSeite> with _LagerBeob
           titel: 'Profile',
           unter: '${_tempo.anzeige} · ${tempoText(_tempo.kmh)}',
           onTap: _tempoAendern,
-        ),
-        _Punkt(
-          icon: Icons.map_outlined,
-          titel: 'Offline-Karten',
-          unter: [
-            n == 0 ? 'nur Übersicht' : (n == 1 ? '1 Bundesland' : '$n Bundesländer'),
-            if (belegt != null) '${groesse(belegt!)} belegt',
-            if (laeuft) 'lädt …',
-          ].join(' · '),
-          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const KartenSeite())),
         ),
         ListenableBuilder(
           listenable: Darstellung.instanz,
@@ -100,6 +86,12 @@ class _EinstellungenSeiteState extends State<EinstellungenSeite> with _LagerBeob
           onTap: () => favoritenOrdnen(context),
         ),
         _Punkt(
+          icon: Icons.map_outlined,
+          titel: 'Kartenregionen',
+          unter: 'welche Gegenden der Server zeichnen kann',
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RegionenSeite())),
+        ),
+        _Punkt(
           icon: Icons.key,
           titel: 'Zugang',
           unter: _zugang?.basis.host ?? 'nicht eingerichtet',
@@ -119,118 +111,86 @@ class _EinstellungenSeiteState extends State<EinstellungenSeite> with _LagerBeob
   }
 }
 
-/// Unterpunkt „Offline-Karten“: geladene Bundesländer löschen, weitere laden.
-class KartenSeite extends StatefulWidget {
-  const KartenSeite({super.key});
+/// Kartenregionen des Servers (D-58): Status, Fortschritt, Knopf zum Laden. Fragt nur, solange sie offen ist.
+class RegionenSeite extends StatefulWidget {
+  const RegionenSeite({super.key});
 
   @override
-  State<KartenSeite> createState() => _KartenSeiteState();
+  State<RegionenSeite> createState() => _RegionenSeiteState();
 }
 
-class _KartenSeiteState extends State<KartenSeite> with _LagerBeobachten {
-  Future<void> _loeschen(KartenRegion r) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Karte ${r.name} löschen?'),
-        content: Text('Gibt etwa ${groesse(r.bytes)} frei. Dort zeigt die Karte danach nur die Übersicht; '
-            'du kannst sie jederzeit neu laden.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
-          FilledButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Löschen')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    await lager.loeschen(r.id);
-    belegtNeu(); // die Datei ist erst nach loeschen() weg
-  }
+class _RegionenSeiteState extends State<RegionenSeite> {
+  bool _beobachtet = false;
 
   @override
-  Widget build(BuildContext context) {
-    final regionen = lager.regionen.where((r) => r.id != uebersicht).toList()..sort((a, b) => a.name.compareTo(b.name));
-    final aufHandy = [for (final r in regionen) if (lager.hat(r.id) || lager.laedt.containsKey(r.id)) r];
-    final weitere = [for (final r in regionen) if (!aufHandy.contains(r)) r];
-    final ueb = lager.regionen.where((r) => r.id == uebersicht).firstOrNull;
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Offline-Karten')),
-      body: ListView(children: [
-        if (lager.fehler != null)
-          ListTile(
-            leading: Icon(Icons.error_outline, color: Theme.of(context).colorScheme.error),
-            title: Text(lager.fehler!),
-          ),
-        _Ueberschrift('Auf dem Handy', rechts: belegt == null ? null : '${groesse(belegt!)} belegt'),
-        ListTile(
-          leading: const Icon(Icons.public),
-          title: const Text('Übersicht Deutschland'),
-          subtitle: Text(lager.laedt.containsKey(uebersicht)
-              ? 'wird geladen …'
-              : 'immer dabei${ueb == null ? '' : ' · ${groesse(ueb.bytes)}'}'),
-        ),
-        for (final r in aufHandy) _zeile(r),
-        if (weitere.isNotEmpty) ...[
-          const Divider(),
-          const _Ueberschrift('Weitere Bundesländer'),
-          for (final r in weitere) _zeile(r),
-        ] else if (regionen.isEmpty)
-          const ListTile(title: Text('Kartenliste noch nicht geladen')),
-      ]),
-    );
-  }
-
-  Widget _zeile(KartenRegion r) {
-    final p = lager.laedt[r.id];
-    final da = lager.hat(r.id);
-    return ListTile(
-      leading: Icon(da ? Icons.map : Icons.map_outlined),
-      title: Text(r.name),
-      subtitle: p != null && !da
-          ? Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: LinearProgressIndicator(value: p >= 0 ? p : null),
-            )
-          : Text('${groesse(r.bytes)}${da ? ' · Stand ${_datum(r.stand)}' : ''}'),
-      trailing: p != null
-          ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2))
-          : da
-              ? IconButton(icon: const Icon(Icons.delete_outline), tooltip: 'Löschen', onPressed: () => _loeschen(r))
-              : IconButton(icon: const Icon(Icons.download), tooltip: 'Laden', onPressed: () => lager.laden(r.id)),
-    );
-  }
-}
-
-/// Baut bei jeder Änderung im KartenLager neu und hält den belegten Platz aktuell.
-mixin _LagerBeobachten<T extends StatefulWidget> on State<T> {
-  final lager = KartenLager.instanz;
-  int? belegt;
-  int _belegtStand = -1;
-
-  @override
-  void initState() {
-    super.initState();
-    lager.addListener(_geaendert);
-    belegtNeu();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sichtbar = TickerMode.of(context);
+    if (sichtbar != _beobachtet) {
+      _beobachtet = sichtbar;
+      sichtbar ? Regionen.instanz.beobachten() : Regionen.instanz.loslassen();
+    }
   }
 
   @override
   void dispose() {
-    lager.removeListener(_geaendert);
+    if (_beobachtet) Regionen.instanz.loslassen();
     super.dispose();
   }
 
-  void _geaendert() {
-    if (!mounted) return;
-    setState(() {});
-    if (_belegtStand != lager.stand) belegtNeu();
-  }
-
-  void belegtNeu() {
-    _belegtStand = lager.stand;
-    lager.belegt().then((n) {
-      if (mounted) setState(() => belegt = n);
-    });
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Kartenregionen')),
+      body: ListenableBuilder(
+        listenable: Regionen.instanz,
+        builder: (context, _) {
+          final reg = Regionen.instanz;
+          final l = [...reg.liste]..sort((a, b) => a.id == 'uebersicht' ? -1 : b.id == 'uebersicht' ? 1 : a.name.compareTo(b.name));
+          if (l.isEmpty) {
+            return Center(
+              child: reg.fehler == null
+                  ? const CircularProgressIndicator()
+                  : Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(reg.fehler == 'zertifikat' ? 'Zugang abgelehnt' : 'Server nicht erreichbar'),
+                      TextButton(onPressed: reg.holen, child: const Text('Erneut versuchen')),
+                    ]),
+            );
+          }
+          return RefreshIndicator(
+            onRefresh: reg.holen,
+            child: ListView(children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text('Die Karte zeichnet der Server. Fehlt ihm eine Gegend, kannst du sie hier nachladen; '
+                    'auf dem Handy wird dafür nichts gespeichert.'),
+              ),
+              for (final r in l)
+                ListTile(
+                  leading: Icon(switch (r.status) {
+                    'da' => Icons.check_circle_outline,
+                    'fehler' => Icons.error_outline,
+                    'laedt' || 'wartet' => Icons.cloud_download_outlined,
+                    _ => Icons.cloud_off_outlined,
+                  }),
+                  title: Text(r.name),
+                  subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(regionText(r)),
+                    if (r.status == 'laedt')
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: LinearProgressIndicator(value: r.fortschritt),
+                      ),
+                  ]),
+                  trailing: r.status == 'fehlt' || r.status == 'fehler'
+                      ? TextButton(onPressed: () => reg.laden(r.id), child: const Text('Laden'))
+                      : null,
+                ),
+            ]),
+          );
+        },
+      ),
+    );
   }
 }
 
@@ -248,27 +208,4 @@ class _Punkt extends StatelessWidget {
         trailing: const Icon(Icons.chevron_right),
         onTap: onTap,
       );
-}
-
-class _Ueberschrift extends StatelessWidget {
-  final String text;
-  final String? rechts;
-  const _Ueberschrift(this.text, {this.rechts});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-      child: Row(children: [
-        Expanded(child: Text(text, style: t.textTheme.labelLarge?.copyWith(color: t.colorScheme.primary))),
-        if (rechts != null) Text(rechts!, style: t.textTheme.bodySmall),
-      ]),
-    );
-  }
-}
-
-String _datum(DateTime d) {
-  final l = d.toLocal();
-  return '${l.day}.${l.month}.${l.year}';
 }
