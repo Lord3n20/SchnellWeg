@@ -46,21 +46,19 @@ function meter(a, b) {
 
 // ---------- Karte ----------
 let karte;
-function karteAufbauen(region) {
-  const proto = new pmtiles.Protocol();
-  maplibregl.addProtocol("pmtiles", proto.tile);
+function karteAufbauen() {
+  // Rasterkacheln vom Server (D-59), im Dunkelmodus invertiert wie in der App
   const dunkel = matchMedia("(prefers-color-scheme: dark)").matches;
-  const lagen = basemaps.layers("pm", basemaps.namedFlavor(dunkel ? "dark" : "light"), { lang: "de" })
-    .filter((l) => !(l.layout && l.layout["icon-image"])); // Symbole/Schilder bräuchten ein Sprite; Beschriftungen bleiben
   const zentrum = zustand.zuhause ? [zustand.zuhause[1], zustand.zuhause[0]] : [6.0839, 50.7753];
+  const s = (window.devicePixelRatio || 1) > 1.2 ? 2 : 1;
   karte = new maplibregl.Map({
     container: "karte",
     style: {
       version: 8,
-      glyphs: abs("web/glyphs/") + "{fontstack}/{range}.pbf",
-      sources: region ? { pm: { type: "vector", url: "pmtiles://" + abs("v1/map/" + region.id),
-        attribution: "© OpenStreetMap · Protomaps" } } : {},
-      layers: region ? lagen : [{ id: "hg", type: "background", paint: { "background-color": dunkel ? "#222" : "#eee" } }],
+      sources: { grund: { type: "raster", tiles: [abs("v1/karte/{z}/{x}/{y}.png?s=" + s)], tileSize: 256, minzoom: 0, maxzoom: 18,
+        attribution: "© OpenStreetMap · Protomaps" } },
+      layers: [{ id: "grund", type: "raster", source: "grund",
+        paint: dunkel ? { "raster-brightness-min": 1, "raster-brightness-max": 0, "raster-saturation": -0.3 } : {} }],
     },
     center: zentrum, zoom: 15, maxZoom: 18, attributionControl: { compact: true },
   });
@@ -549,14 +547,7 @@ function eingabe() {
 (async function () {
   eingabe();
   try { zustand.zuhause = (await api("web/einstellungen.json")).zuhause || null; } catch (_) {}
-  let region = null;
-  try {
-    const r = (await api("v1/map")).regions || [];
-    const z = zustand.zuhause || [50.7753, 6.0839];
-    const drin = r.filter((g) => { const b = g.box.split(",").map(Number); return z[1] >= b[0] && z[0] >= b[1] && z[1] <= b[2] && z[0] <= b[3]; });
-    region = drin.sort((a, b) => b.zoom - a.zoom)[0] || r[0] || null;
-  } catch (_) {}
-  karteAufbauen(region);
+  karteAufbauen();
   await favLaden();
   startZeigen();
   try { await halteLaden(); } catch (e) { $("inhalt").replaceChildren(el("div", "fehler", "Haltestellen nicht ladbar (" + e.message + ").")); return; }
