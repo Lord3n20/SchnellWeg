@@ -775,3 +775,21 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   Kennt der Server das Gerät nicht (ältere Fassung, kein Kopf), bleibt die App still lokal.
 - Datenschutz: Favoriten sind persönliche Orte; sie liegen nur auf dem eigenen Server, nie im Repo, nicht in Logs.
 - Status: umgesetzt (routing-core 0.1.60, App 0.2.22).
+
+## D-58 Karte vom Server als Rasterkacheln statt PMTiles auf dem Handy (16.12.)
+- Anlass: Beim Kartenladen stürzte die App ab (RAM/CPU: Vektorkacheln aus PMTiles samt Beschriftung auf dem Handy
+  gezeichnet, D-20). Betreiber 16.12.: Der Server rendert, die App zeigt nur Bilder.
+- API (routing-core, mTLS wie alle `/v1`): `GET /v1/karte/{z}/{x}/{y}.png?s=1|2` → Rasterkachel 256·s px;
+  `GET /v1/karte/bild?w=&h=&bbox=lat1,lon1,lat2,lon2[&linie=<polyline6>][&punkte=lat,lon;…][&f=jpg]` → Ausschnitt
+  mit Route/Markern (Nokia, bis 240×320).
+- App (0.2.23, `lib/kacheln.dart`): flutter_map-TileLayer mit eigenem ImageProvider über einen eigenen mTLS-Client
+  (höchstens 4 Abrufe gleichzeitig, neueste zuerst, abgebrochene Kacheln werden nicht mehr geholt); s=2 ab
+  Pixeldichte 1,5; ImageCache auf 64 MB begrenzt; Plattencache im Cache-Ordner (`kacheln/`, höchstens 150 MB,
+  älteste zuerst raus, Kacheln nach 30 Tagen neu geholt, offline bleibt der alte Stand). Dunkel/OLED: Farbmatrix
+  (invertiert, Farbton zurückgedreht) auf den hellen Kacheln. Alle Overlays (Route, Fahransicht D-40, Halte,
+  Meldungen, Fahnen) zeichnet weiter die App.
+- Entfernt: vector_map_tiles/pmtiles, KartenLager, „Offline-Karten“ in den Einstellungen, KartenDienst (Android-
+  Download im Hintergrund), `/v1/map`-Abruf. Alte `karten/*.pmtiles` (und `karte.pmtiles` vor D-20) löscht die App
+  beim Start; Favoriten, Einstellungen und übrige Daten bleiben unberührt.
+- Ohne Netz zeigt die Karte nur, was im Plattencache liegt (bewusst: kein GB-Download mehr).
+- Status: umgesetzt (App 0.2.23).

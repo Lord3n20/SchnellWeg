@@ -7,7 +7,7 @@
 │ Nach [ Ziel …             ]  │  Vorschläge: Favoriten, zuletzt, Kalender-Termine mit Ort, Suche
 ├──────────────────────────────┤
 │                              │
-│            Karte             │  PMTiles offline, eigener Standort, Halte in der Nähe als Punkte
+│            Karte             │  Rasterkacheln vom Server (D-58), eigener Standort, Halte in der Nähe als Punkte
 │                              │
 ├──────────────────────────────┤
 │ Haltestellen in der Nähe     │

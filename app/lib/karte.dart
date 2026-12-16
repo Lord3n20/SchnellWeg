@@ -1,64 +1,37 @@
-// Karte offline aus den PMTiles-Dateien im KartenLager (D-20): Übersicht unten, geladene Bundesländer darüber.
-// Fehlt an der angezeigten Stelle das Bundesland, bietet ein Hinweis oben das Laden an; Gebiete ohne geladenes
-// Bundesland sind grau schraffiert, geladene haben einen Rand.
-// Gezeichnet wird alles auf dem Handy: eigener Standort, Halte in der Nähe, gewählte Verbindung.
+// Karte als Rasterkacheln vom Server (D-58, kacheln.dart), darüber zeichnet das Handy eigenen Standort,
+// Halte in der Nähe, gewählte Verbindung, Fahransicht und Meldungen.
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
-import 'package:vector_map_tiles/vector_map_tiles.dart';
-import 'package:vector_map_tiles_pmtiles/vector_map_tiles_pmtiles.dart';
-// ignore: implementation_imports
-import 'package:vector_map_tiles_pmtiles/src/themes/v4/_package.dart' as v4;
 
 import 'api.dart';
 import 'darstellung.dart';
-import 'kartenlager.dart';
+import 'kacheln.dart';
 import 'korporationen.dart';
 
 const _blickVersatz = 0.2; // Standort so viel der Kartenhöhe unter der Mitte
 const _treffer = 24.0; // so viele Pixel um den Finger gilt ein Antippen als Treffer auf eine Haltestelle
 const _trefferAb = 14.0; // darunter liegen zu viele Halte unter dem Finger: Antippen meint den Punkt
 const _korporationenAb = 14.0; // ab dieser Zoomstufe stehen die Studentenverbindungen als Fahnen auf der Karte (D-50)
-const _detailAb = 10.0; // ab dieser Zoomstufe fällt die grobe Übersicht auf
-const _feinAb = 10.0; // darunter reicht die Übersicht (bis Z9 + Hochskalieren), die Bundesländer werden nicht gezeichnet –
-// bei 9–10 kosteten beide Vektorebenen zusammen zu viel (lange Verbindungen, App „reagiert nicht“)
 final _aachen = LatLng(50.7753, 6.0839); // Hbf, bis der Standort da ist
 
-/// Protomaps-Stile mit vereinfachten Beschriftungen: die Originale bauen den Text mit `format` (zweisprachig,
-/// Schrift je Schriftsystem), das der Renderer nicht kennt – dann fiele jede Beschriftung weg.
-/// Stattdessen deutscher Name, sonst der Name vor Ort. Glyphen/Sprites werden nicht von außen geladen.
-List<Map<String, Object>> _stil(List<Map<String, Object>> ebenen) => [
-      for (final e in ebenen)
-        if (e['layout'] case final Map<String, Object> l when l.containsKey('text-field'))
-          {
-            ...e,
-            'layout': {
-              ...l,
-              'text-field': ['coalesce', ['get', 'name:de'], ['get', 'name']],
-            },
-          }
-        else
-          e,
-    ];
-
-/// OLED-Schwarz: Hintergrund und Land schwarz, Wasser fast schwarz; Straßen, Grün und Beschriftung wie im dunklen Stil.
-List<Map<String, Object>> _oled(List<Map<String, Object>> ebenen) => [
-      for (final e in ebenen)
-        if (const {'background': 'background-color', 'earth': 'fill-color', 'water': 'fill-color'}[e['id']]
-            case final String k)
-          {
-            ...e,
-            'paint': {...(e['paint'] as Map<String, Object>), k: e['id'] == 'water' ? '#0d1520' : '#000000'},
-          }
-        else
-          e,
-    ];
-
-final hellerStil = ProtomapsThemes().build(_stil(v4.themeLight)), _dunkel = ProtomapsThemes().build(_stil(v4.themeDark));
-final _schwarz = ProtomapsThemes().build(_oled(_stil(v4.themeDark)));
+// Dunkle Karte aus den hellen Kacheln: Helligkeit umkehren, Farbton zurückdrehen (Wasser bleibt blau, Grün grün).
+const _dunkelFilter = ColorFilter.matrix([
+  0.574, -1.430, -0.144, 0, 255, //
+  -0.426, -0.430, -0.144, 0, 255,
+  -0.426, -1.430, 0.856, 0, 255,
+  0, 0, 0, 1, 0,
+]);
+// OLED: wie dunkel, etwas kräftiger und um 30 tiefer, damit Hintergrund und Land schwarz werden.
+const _schwarzFilter = ColorFilter.matrix([
+  0.631, -1.573, -0.158, 0, 251, //
+  -0.469, -0.473, -0.158, 0, 251,
+  -0.469, -1.573, 0.942, 0, 251,
+  0, 0, 0, 1, 0,
+]);
 
 /// Ein Stück der Verbindung auf der Karte.
 class Strecke {
@@ -115,19 +88,17 @@ class Karte extends StatefulWidget {
 
 class _KarteState extends State<Karte> {
   final _kamera = MapController();
-  final _lager = KartenLager.instanz;
   bool _bereit = false; // FlutterMap gebaut, Kamera darf bewegt werden
   bool _folgen = true; // Ausschnitt passt sich an, bis der Nutzer selbst verschiebt
-  KartenRegion? _fehlt; // Bundesland in der Kartenmitte, das noch nicht geladen ist
-  // Welche Ebenen gezeichnet werden: jede kostet Rechenzeit, die Übersicht über Zoom 9 hinaus besonders viel
-  // (eine Kachel wird vielfach vergrößert neu gezeichnet). Deckt ein geladenes Bundesland den Ausschnitt, fällt sie weg.
-  bool _grob = true, _fein = false;
+  ServerKacheln? _quelle;
   bool _fahnen = false; // nah genug für die Studentenverbindungen
 
   @override
   void initState() {
     super.initState();
-    _lager.addListener(_lagerGeaendert);
+    Kacheln.instanz.stand.addListener(_zugangGeaendert);
+    final cache = PaintingBinding.instance.imageCache; // Kacheln ~1 MB je Bild: Speicher begrenzen
+    if (cache.maximumSizeBytes > 64 << 20) cache.maximumSizeBytes = 64 << 20;
     widget.fahrblick?.addListener(_blickGeaendert);
   }
 
@@ -145,32 +116,18 @@ class _KarteState extends State<Karte> {
 
   @override
   void dispose() {
-    _lager.removeListener(_lagerGeaendert);
+    Kacheln.instanz.stand.removeListener(_zugangGeaendert);
     widget.fahrblick?.removeListener(_blickGeaendert);
     super.dispose();
   }
 
-  void _lagerGeaendert() {
-    if (!mounted) return;
-    setState(() {});
-    if (_bereit) _pruefeRegion(_kamera.camera);
+  void _zugangGeaendert() {
+    if (mounted) setState(() {});
   }
 
   void _pruefeRegion(MapCamera c) {
-    final f = c.zoom >= _detailAb ? _lager.fehltBei(c.center.latitude, c.center.longitude) : null;
-    final b = c.visibleBounds;
-    final fein = c.zoom >= _feinAb && _lager.regionenQuelle != null;
-    final grob = !fein ||
-        ![b.northWest, b.northEast, b.southWest, b.southEast].every((p) => _lager.abgedeckt(p.latitude, p.longitude));
     final fahnen = c.zoom >= _korporationenAb;
-    if (f?.id != _fehlt?.id || fein != _fein || grob != _grob || fahnen != _fahnen) {
-      setState(() {
-        _fehlt = f;
-        _fein = fein;
-        _grob = grob;
-        _fahnen = fahnen;
-      });
-    }
+    if (fahnen != _fahnen) setState(() => _fahnen = fahnen);
   }
 
   /// Standort liegt auf dem Bildschirm unter der Mitte (Pfeil in [build]), damit man vorausblickt.
@@ -210,36 +167,11 @@ class _KarteState extends State<Karte> {
   @override
   Widget build(BuildContext context) {
     final farbe = Theme.of(context).colorScheme;
-    final grob = _lager.uebersichtQuelle, fein = _lager.regionenQuelle;
-    if (grob == null && fein == null) {
-      final p = _lager.laedt[uebersicht];
-      return Container(
-        color: farbe.surfaceContainerHighest,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.all(16),
-        child: Text(
-            _lager.fehler ?? (p == null ? 'Karte wird geöffnet …' : 'Übersichtskarte wird geladen … ${p >= 0 ? '${(p * 100).round()} %' : ''}'),
-            textAlign: TextAlign.center,
-            style: TextStyle(color: farbe.onSurfaceVariant)),
-      );
-    }
-    final stil = Theme.of(context).brightness == Brightness.dark ? (oledAktiv(context) ? _schwarz : _dunkel) : hellerStil;
-    // Kein Dateicache (Quelle liegt lokal, die Kachel-IDs beider Ebenen würden sich mischen), dafür größere
-    // Speicher-Caches als die Vorgabe (10 MB / 20 Kacheln), damit Verschieben nicht neu liest und parst.
-    // Die Übersicht als Raster: herausgezoomt (lange Verbindung, ganz DE im Bild) zeichnete der Vektormodus jedes
-    // Bild alle Kacheln samt Beschriftung neu, auf dem Haupt-Thread → Android meldete „reagiert nicht“. Raster rendert
-    // jede Kachel einmal zu einem Bild.
-    Widget ebene(String name, VectorTileProvider quelle) => VectorTileLayer(
-          key: ValueKey('$name${_lager.stand}${identityHashCode(stil)}'), // Stilwechsel (hell/dunkel/OLED) zeichnet neu
-          layerMode: name == 'grob' ? VectorTileLayerMode.raster : VectorTileLayerMode.vector,
-          maximumZoom: name == 'grob' ? 9 : null, // Übersicht reicht bis Z9, darüber nur hochskaliert
-          theme: stil,
-          tileProviders: TileProviders({'protomaps': quelle}),
-          fileCacheTtl: Duration.zero,
-          memoryTileCacheMaxSize: 48 << 20,
-          memoryTileDataCacheMaxSize: 80,
-          textCacheMaxSize: 400,
-        );
+    final dunkel = Theme.of(context).brightness == Brightness.dark;
+    final filter = dunkel ? (oledAktiv(context) ? _schwarzFilter : _dunkelFilter) : null;
+    final dichte = MediaQuery.devicePixelRatioOf(context) >= 1.5 ? 2 : 1; // hochauflösend: 512-px-Kacheln
+    // gleiche Quelle bei jedem Neuzeichnen, sonst lädt der TileLayer alle Kacheln neu
+    final quelle = _quelle?.s == dichte ? _quelle! : (_quelle = ServerKacheln(dichte));
     return Stack(children: [
       FlutterMap(
         mapController: _kamera,
@@ -263,9 +195,15 @@ class _KarteState extends State<Karte> {
           },
         ),
         children: [
-          if (grob != null && (_grob || fein == null)) ebene('grob', grob),
-          if (fein != null && _fein) ebene('fein', fein),
-          if (_lager.regionen.isNotEmpty) _Abdeckung(_lager, farbe),
+          TileLayer(
+            key: ValueKey('kacheln$dichte${Kacheln.instanz.stand.value}'),
+            tileProvider: quelle,
+            maxNativeZoom: 18,
+            keepBuffer: 1,
+            panBuffer: 0,
+            evictErrorTileStrategy: EvictErrorTileStrategy.notVisibleRespectMargin,
+            tileBuilder: filter == null ? null : (context, kachel, _) => ColorFiltered(colorFilter: filter, child: kachel),
+          ),
           PolylineLayer(polylines: [
             for (final s in widget.strecken)
               Polyline(
@@ -345,7 +283,6 @@ class _KarteState extends State<Karte> {
           const _Hinweis(),
         ],
       ),
-      if (_fehlt != null) Positioned(top: 8, left: 8, right: 8, child: _RegionLaden(_fehlt!)),
       if (widget.fahrblick != null)
         IgnorePointer(
           child: Align(
@@ -374,137 +311,11 @@ class _KarteState extends State<Karte> {
   }
 }
 
-/// Zeigt, wo die Karte nur die Übersicht hat: alles außerhalb der geladenen Bundesländer grau schraffiert,
-/// die geladenen umrandet, ein gerade ladendes gestrichelt.
-class _Abdeckung extends StatelessWidget {
-  final KartenLager lager;
-  final ColorScheme farbe;
-  const _Abdeckung(this.lager, this.farbe);
-
-  @override
-  Widget build(BuildContext context) {
-    final c = MapCamera.of(context);
-    Rect rechteck(KartenRegion r) {
-      final a = c.latLngToScreenPoint(LatLng(r.nord, r.west)), b = c.latLngToScreenPoint(LatLng(r.sued, r.ost));
-      return Rect.fromLTRB(a.x, a.y, b.x, b.y);
-    }
-
-    final regionen = lager.regionen.where((r) => r.id != uebersicht);
-    return IgnorePointer(
-      child: CustomPaint(
-        size: Size.infinite,
-        painter: _AbdeckungMaler(
-          da: [for (final r in regionen) if (lager.hat(r.id)) rechteck(r)],
-          laedt: [for (final r in regionen) if (!lager.hat(r.id) && lager.laedt.containsKey(r.id)) rechteck(r)],
-          schleier: farbe.brightness == Brightness.dark ? Colors.black.withValues(alpha: 0.35) : farbe.onSurface.withValues(alpha: 0.08),
-          linie: farbe.onSurface.withValues(alpha: 0.18),
-          rand: farbe.primary,
-        ),
-      ),
-    );
-  }
-}
-
-class _AbdeckungMaler extends CustomPainter {
-  final List<Rect> da, laedt;
-  final Color schleier, linie, rand;
-  _AbdeckungMaler({required this.da, required this.laedt, required this.schleier, required this.linie, required this.rand});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final alles = Offset.zero & size;
-    var geladen = Path();
-    for (final r in da) {
-      final k = r.intersect(alles.inflate(50)); // Ränder außerhalb des Bildschirms bleiben unsichtbar
-      if (k.width > 0 && k.height > 0) {
-        geladen = Path.combine(PathOperation.union, geladen, Path()..addRect(k)); // Rechtecke überlappen sich
-      }
-    }
-    final fehlt = Path.combine(PathOperation.difference, Path()..addRect(alles), geladen);
-    canvas.drawPath(fehlt, Paint()..color = schleier);
-    canvas.save();
-    canvas.clipPath(fehlt);
-    final strich = Paint()
-      ..color = linie
-      ..strokeWidth = 1;
-    for (var x = -size.height; x < size.width; x += 14) {
-      canvas.drawLine(Offset(x, size.height), Offset(x + size.height, 0), strich);
-    }
-    canvas.restore();
-    if (da.isNotEmpty) {
-      canvas.drawPath(geladen, Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..color = rand.withValues(alpha: 0.6));
-    }
-    final gestrichelt = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..color = rand;
-    // Kanten nur im sichtbaren Teil stricheln (bei starkem Zoom ist ein Bundesland Millionen Pixel groß)
-    void kante(double fest, double von, double bis, bool waagrecht, double grenze, double laenge) {
-      if (fest < 0 || fest > grenze) return;
-      final a = max(von, -20.0), b = min(bis, laenge + 20);
-      for (var t = (a / 20).floorToDouble() * 20; t < b; t += 20) {
-        final s = max(t, von), e = min(t + 10, bis);
-        if (e <= s) continue;
-        canvas.drawLine(waagrecht ? Offset(s, fest) : Offset(fest, s), waagrecht ? Offset(e, fest) : Offset(fest, e), gestrichelt);
-      }
-    }
-
-    for (final r in laedt) {
-      kante(r.top, r.left, r.right, true, size.height, size.width);
-      kante(r.bottom, r.left, r.right, true, size.height, size.width);
-      kante(r.left, r.top, r.bottom, false, size.width, size.height);
-      kante(r.right, r.top, r.bottom, false, size.width, size.height);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_AbdeckungMaler alt) => true; // wird nur bei Kamera- oder Lageränderung neu gebaut
-}
-
-/// „Karte für Bayern laden (1,2 GB)“ – oder der Fortschritt, solange sie lädt.
-class _RegionLaden extends StatelessWidget {
-  final KartenRegion r;
-  const _RegionLaden(this.r);
-
-  @override
-  Widget build(BuildContext context) {
-    final lager = KartenLager.instanz;
-    final p = lager.laedt[r.id];
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-        child: Row(children: [
-          Expanded(
-            child: p == null
-                ? Text('${r.name}: nur Übersicht', style: const TextStyle(fontWeight: FontWeight.w600))
-                : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${r.name} wird geladen …'),
-                    const SizedBox(height: 4),
-                    LinearProgressIndicator(value: p >= 0 ? p : null),
-                  ]),
-          ),
-          if (p == null)
-            TextButton.icon(
-              onPressed: () => lager.laden(r.id),
-              icon: const Icon(Icons.download),
-              label: Text('Laden (${groesse(r.bytes)})'),
-            )
-          else
-            const SizedBox(width: 12),
-        ]),
-      ),
-    );
-  }
-}
-
 String groesse(int bytes) => bytes >= 1 << 30
     ? '${(bytes / (1 << 30)).toStringAsFixed(1).replaceAll('.', ',')} GB'
     : '${(bytes / (1 << 20)).round()} MB';
 
-/// Quellenangabe (ODbL/Protomaps), klein unten rechts.
+/// Quellenangabe (ODbL), klein unten rechts.
 class _Hinweis extends StatelessWidget {
   const _Hinweis();
 
@@ -515,7 +326,7 @@ class _Hinweis extends StatelessWidget {
           margin: const EdgeInsets.all(4),
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
           color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.7),
-          child: const Text('© OpenStreetMap · Protomaps', style: TextStyle(fontSize: 10)),
+          child: const Text('© OpenStreetMap', style: TextStyle(fontSize: 10)),
         ),
       );
 }

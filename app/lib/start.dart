@@ -21,7 +21,7 @@ import 'fahren.dart';
 import 'favoriten.dart';
 import 'halte_db.dart';
 import 'karte.dart';
-import 'kartenlager.dart';
+import 'kacheln.dart';
 import 'korporationen.dart';
 import 'lernen.dart';
 import 'losgehen.dart';
@@ -262,7 +262,6 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
       }
       _tempoNeuLesen(); // die Schnelleinstellung „Verkehrsmittel“ kann es geändert haben
       _aufzeichnungPruefen();
-      if (_api != null) KartenLager.instanz.start(_api!); // prüft höchstens täglich
       _routenTaktStarten();
       _routeStill();
       Favoriten.instanz.abgleichen(); // ein anderes Gerät oder das Web kann sie geändert haben
@@ -305,7 +304,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
         if (neu || n == 0) _aktualisieren(standortNeu: true);
       });
     });
-    KartenLager.instanz.start(_api!);
+    Kacheln.instanz.start(_api!);
     Aktualisieren.instanz.start(_api!);
     _kurzbefehlAbholen();
   }

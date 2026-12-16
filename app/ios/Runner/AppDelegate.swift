@@ -22,7 +22,7 @@ import UIKit
 // Gegenstück zu MainActivity.kt (D-53): dieselben Kanäle, soweit iOS sie ohne bezahlten Account kann.
 // schnellweg/standort und …/laufend über CoreLocation (nur im Vordergrund), schnellweg/teilen über die iOS-Auswahl
 // „Teilen“, schnellweg/kurzbefehl als Quick Actions am App-Icon. Messgang, Ausstiegs-Erinnerung, Losgeh-Wecker,
-// Sperrbildschirm und Kartendienst antworten neutral (läuft nicht / nichts zu tun); die App blendet sie aus (lib/plattform.dart).
+// Sperrbildschirm antwortet neutral (läuft nicht / nichts zu tun); die App blendet ihn aus (lib/plattform.dart).
 final class Kanaele: NSObject, FlutterPlugin, FlutterStreamHandler, FlutterSceneLifeCycleDelegate, CLLocationManagerDelegate {
   private let einzel = CLLocationManager()
   private let dauer = CLLocationManager()
@@ -71,7 +71,6 @@ final class Kanaele: NSObject, FlutterPlugin, FlutterStreamHandler, FlutterScene
     neutral(m, "schnellweg/losgehen", ["erlaubt": false, "erbitten": false, "termine": NSNull(), "stellen": NSNull(),
                                        "loeschen": NSNull(), "fertig": NSNull()])
     neutral(m, "schnellweg/sperrbildschirm", ["zeigen": NSNull()])
-    neutral(m, "schnellweg/karte", ["melden": NSNull(), "beenden": NSNull()])
   }
 
   /// Kanal ohne iOS-Gegenstück: feste Antworten, alles andere „nicht vorhanden“ (MissingPluginException in Dart).

@@ -2,9 +2,8 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <!-- Kartendownload im Hintergrund (KartenDienst.kt) -->
+    <!-- Dienste im Vordergrund (Ausstieg, Messgang) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <!-- Ausstiegs-Erinnerung (AusstiegDienst.kt) -->
@@ -43,10 +42,6 @@
         <receiver android:name=".LosgehWecker$Melder" android:exported="false"/>
         <receiver android:name=".Selbstupdate$Rueckmeldung" android:exported="false"/>
         <receiver android:name=".LosgehWecker$Nachrechner" android:exported="false"/>
-        <service
-            android:name=".KartenDienst"
-            android:exported="false"
-            android:foregroundServiceType="dataSync"/>
         <service
             android:name=".AusstiegDienst"
             android:exported="false"

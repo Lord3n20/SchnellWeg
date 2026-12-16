@@ -21,7 +21,7 @@ import io.flutter.plugin.common.MethodChannel
 
 // Standort über den LocationManager des Systems (keine Play-Dienste, siehe lib/standort.dart).
 // Eine einzelne Position auf Anfrage; laufende GPS-Positionen, solange eine Route offen ist. Kanal schnellweg/messung
-// steuert den MessDienst (Messgang im Hintergrund, D-45), schnellweg/karte den KartenDienst (Download im Hintergrund),
+// steuert den MessDienst (Messgang im Hintergrund, D-45),
 // schnellweg/aussteigen den AusstiegDienst (Ausstiegs-Erinnerung), schnellweg/sperrbildschirm, ob die Activity über dem
 // Sperrbildschirm erscheinen darf (nur solange die Detailansicht offen ist), schnellweg/losgehen den Losgeh-Wecker,
 // schnellweg/update das Selbstupdate, schnellweg/kurzbefehl die Favoriten am App-Icon, schnellweg/teilen die Android-Auswahl „Teilen“.
@@ -79,17 +79,6 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "laeuft" -> result.success(MessDienst.laeuft)
-                else -> result.notImplemented()
-            }
-        }
-        MethodChannel(engine.dartExecutor.binaryMessenger, "schnellweg/karte").setMethodCallHandler { call, result ->
-            when (call.method) {
-                "melden" -> {
-                    meldungenErbitten()
-                    KartenDienst.melden(this, call.argument<String>("text")!!, call.argument<Int>("prozent")!!)
-                    result.success(null)
-                }
-                "beenden" -> result.success(KartenDienst.beenden(this))
                 else -> result.notImplemented()
             }
         }

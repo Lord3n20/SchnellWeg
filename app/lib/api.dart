@@ -59,33 +59,6 @@ class Ort {
         lon = (j['lon'] as num).toDouble();
 }
 
-class KartenRegion {
-  final String id, name;
-  final double west, sued, ost, nord;
-  final int zoom, bytes;
-  final DateTime stand;
-
-  KartenRegion.json(Map<String, dynamic> j)
-      : id = j['id'] as String,
-        name = j['name'] as String,
-        west = _box(j, 0),
-        sued = _box(j, 1),
-        ost = _box(j, 2),
-        nord = _box(j, 3),
-        zoom = j['zoom'] as int,
-        bytes = j['bytes'] as int,
-        stand = DateTime.parse(j['stand'] as String);
-
-  Map<String, dynamic> toJson() => {
-        'id': id, 'name': name, 'box': '$west,$sued,$ost,$nord', 'zoom': zoom, 'bytes': bytes,
-        'stand': stand.toUtc().toIso8601String(),
-      };
-
-  static double _box(Map<String, dynamic> j, int i) => double.parse((j['box'] as String).split(',')[i]);
-
-  bool enthaelt(double lat, double lon) => lat >= sued && lat <= nord && lon >= west && lon <= ost;
-}
-
 /// Fassung der App auf dem Server (D-42).
 class AppStand {
   final String version, sha256;
@@ -407,19 +380,6 @@ class Api {
     );
   }
 
-  /// Kartendateien, die der Server anbietet (D-20): Übersicht + Bundesländer.
-  Future<List<KartenRegion>> kartenRegionen() async {
-    final (_, _, daten) = await _anfrage('GET', '/v1/map');
-    final l = (jsonDecode(utf8.decode(daten)) as Map)['regions'] as List? ?? const [];
-    return [for (final r in l.cast<Map<String, dynamic>>()) KartenRegion.json(r)];
-  }
-
-  /// Lädt die Kartendatei [id] nach [ziel], wenn sie neuer ist als [stand]. Geschrieben wird in eine .part-Datei,
-  /// die bei Abbruch liegen bleibt und beim nächsten Versuch per Range fortgesetzt wird (If-Range: nur wenn der
-  /// Serverstand gleich geblieben ist); erst die fertige Datei wird umbenannt. true = neue Datei.
-  Future<bool> karte(String id, File ziel, DateTime? stand, {void Function(int geladen, int gesamt)? fortschritt}) =>
-      _datei('/v1/map/${Uri.encodeComponent(id)}', ziel, stand, fortschritt);
-
   /// Aktuelle App-Fassung auf dem Server; null, wenn er keine anbietet (auch ältere Server).
   Future<AppStand?> appStand() async {
     try {
@@ -431,7 +391,7 @@ class Api {
     }
   }
 
-  /// Lädt die APK nach [ziel], fortsetzbar wie eine Karte.
+  /// Lädt die APK nach [ziel], fortsetzbar (Range).
   Future<void> apk(File ziel, {void Function(int geladen, int gesamt)? fortschritt}) =>
       _datei('/v1/app/apk', ziel, null, fortschritt);
 
