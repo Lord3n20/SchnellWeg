@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/Lord3n20/SchnellWeg/server/internal/karte"
 	"log"
 	"net/http"
 	"os"
@@ -72,7 +73,12 @@ func main() {
 	rtURL := flag.String("rt", "https://realtime.gtfs.de/realtime-free.pb", "GTFS-RT-Feed (leer = nur Fahrplan); Abruf nur bei Anfragen, höchstens alle 30 s")
 	rtWait := flag.Duration("rt_wait", 6*time.Second, "so lange wartet eine Anfrage höchstens auf den Echtzeit-Abruf")
 	verkehr := flag.String("verkehr", "https://verkehr.autobahn.de/o/autobahn", "Autobahn-API für Staus und Baustellen bei Autorouten (leer = aus); Abruf nur bei Anfragen")
-	mapDir := flag.String("map", "", "Kartenstand des Jobs map (Ordner mit regionen.json) für /v1/map; Glob erlaubt, wird je Anfrage aufgelöst")
+	mapDir := flag.String("map", "", "alter Kartenstand des Jobs map (Ordner mit *.pmtiles, Glob erlaubt): Übergang, bis eigene Regionen geladen sind (D-59)")
+	karten := flag.String("karten", "/data/karten", "eigene Kartenregionen (PMTiles, D-59), leer = keine Kartenbilder")
+	kartenQuelle := flag.String("karten_quelle", "https://build.protomaps.com/", "Protomaps-Builds, aus denen Regionen geschnitten werden (leer = nichts laden)")
+	kartenTage := flag.Int("karten_tage", 30, "Vorab-Regionen erneuern, wenn älter (Tage, 0 = nie)")
+	kartenCache := flag.String("karten_cache", "/data/kartencache", "Plattencache für Kartenbilder, leer = aus")
+	kartenCacheMB := flag.Int("karten_cache_mb", 500, "Größengrenze des Bildcaches in MB")
 	geo := flag.String("geocode", "", "Suchlisten (TSV, Jobs geocode und rwth) für /v1/search, durch Komma getrennt; Globs erlaubt, ohne Treffer keine Suche")
 	listen := flag.String("listen", ":8090", "Adresse der API")
 	par := flag.Int("par", 2, "gleichzeitige Anfragen (je ein Router)")
@@ -173,7 +179,7 @@ func main() {
 	} else if *geo != "" {
 		log.Print("Keine Suchliste gefunden, /v1/search ist aus")
 	}
-	srv := &api.Server{Geocode: geoIx, MapDir: rel(*mapDir), AppDir: rel(*appDir), DirectM: *direct, DirectMax: *directMax, AccessM: *access, FarM: *far, LangM: *lang, MaxTrips: 6, WaitLimit: 2 * time.Second, LiveWait: *rtWait}
+	srv := &api.Server{Geocode: geoIx, AppDir: rel(*appDir), DirectM: *direct, DirectMax: *directMax, AccessM: *access, FarM: *far, LangM: *lang, MaxTrips: 6, WaitLimit: 2 * time.Second, LiveWait: *rtWait}
 	for _, a := range strings.Split(*web, ",") {
 		if a = strings.TrimSpace(a); a != "" {
 			srv.WebVon = append(srv.WebVon, a)
@@ -182,6 +188,13 @@ func main() {
 	srv.WebZuhause = api.ParseZuhause(*webZuhause)
 	srv.WebNutzer = strings.ToLower(strings.TrimSpace(*webNutzer))
 	srv.NutzerVon = api.ParseNetze(*nutzerVon)
+	if *karten != "" {
+		srv.Karte = &karte.Dienst{
+			Bestand:    &karte.Bestand{Ordner: rel(*karten), Alt: rel(*mapDir), Quelle: *kartenQuelle, Tage: *kartenTage},
+			Cache:      rel(*kartenCache),
+			CacheBytes: int64(*kartenCacheMB) << 20,
+		}
+	}
 	if *favoriten != "" {
 		srv.Favoriten = &api.Favoriten{Ordner: rel(*favoriten)}
 	}
@@ -251,6 +264,9 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if srv.Karte != nil {
+		srv.Karte.Starte(ctx)
+	}
 	go func() {
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
