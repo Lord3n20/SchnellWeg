@@ -775,3 +775,43 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   Kennt der Server das Gerät nicht (ältere Fassung, kein Kopf), bleibt die App still lokal.
 - Datenschutz: Favoriten sind persönliche Orte; sie liegen nur auf dem eigenen Server, nie im Repo, nicht in Logs.
 - Status: umgesetzt (routing-core 0.1.60, App 0.2.22).
+
+## D-59 Kartenbilder rastert routing-core, Kartenbestand lädt der Server selbst (16.12.)
+- Anlass: Vektor-Rendering in der App (vector_map_tiles/PMTiles, D-17/D-20) lässt Handys wegen RAM/CPU abstürzen; das
+  Nokia kann gar keine Vektorkarte. App-Seite: D-58.
+- API (mTLS wie alle /v1):
+  - `GET /v1/karte/{z}/{x}/{y}.png?s=1|2` → Rasterkachel 256·s px (z 0–20; über Zoom 15 vergrößert), `Cache-Control:
+    max-age` 7 Tage, ETag/304.
+  - `GET /v1/karte/bild?w=&h=&bbox=lat1,lon1,lat2,lon2[&linie=<polyline6>][&punkte=lat,lon;…][&f=jpg]` → PNG/JPEG
+    w×h (16–1024), Route blau mit weißem Rand, Punkte als Marker (erster grün, letzter rot, dazwischen blau), © OSM
+    unten rechts. Ohne bbox umschließt das Bild Route und Punkte. `;` in punkte darf unkodiert kommen.
+  - `GET /v1/karte/regionen` → `{regionen:[{id,name,box:[minLon,minLat,maxLon,maxLat],zoom,vorab,status,fortschritt,
+    bytes,stand,fehler}]}`; status `da | fehlt | wartet | laedt | fehler`, fortschritt 0–1.
+  - `POST /v1/karte/regionen/{id}` → 202 mit dem Status der Region; stellt sie zum Laden ein (eine nach der anderen).
+  - `GET /v1/map`, `/v1/map/{id}` (PMTiles-Download, D-20) **entfallen** (Leitung 16.12.: Natalia hat die neue App).
+- Zeichnen (internal/karte, reines Go, kein neuer Dienst): PMTiles v3 lesen (Wurzel im Speicher, Blattverzeichnisse
+  im LRU), MVT dekodieren, mit golang.org/x/image/vector rastern. Stil schlicht nach Protomaps „light“ wie bisher:
+  Flächen, Wasser, Gebäude ab z14, Straßen mit Rand (Tunnel blass, Brücken oben), Bahn, Staats-/Landesgrenzen,
+  Ortsnamen (bei Kacheln auch aus Nachbarkacheln, damit Namen an Kachelgrenzen nicht abreißen), Straßennamen
+  waagerecht auf der Mitte, wenn die Straße im Bild lang genug ist (Go-Schrift, weißer Rand, ohne Überlappung).
+  Dunkelmodus invertiert der Client (App, Web-Panel per raster-brightness).
+- Datenwahl je Kachel: Übersicht bis z9, darüber die Region, deren Rechteck die Kachelmitte enthält (sonst eine, die
+  sie berührt); fehlt die Region, vergrößerter Ausschnitt der Übersicht (grob, aber nicht leer).
+- RAM/CPU (OptiPlex 8 GB, routing-core GOMEMLIMIT 350 MiB): höchstens 2 Bilder gleichzeitig (sonst bis 20 s warten,
+  dann 503 `ausgelastet`), je Bild nur die nötigen Ebenen; Kachel ≈ 30–60 ms. PNG als Palettenbild (256 häufigste
+  Farben, ≈ 30–80 KB). Plattencache `/data/kartencache` (`-karten_cache_mb` 500), Schlüssel enthält Stand der
+  benutzten Regionen; über der Grenze werden die am längsten ungenutzten Bilder bis 80 % gelöscht.
+- Kartenbestand: routing-core schneidet Regionen selbst aus dem neuesten Protomaps-Build (HTTP-Range, nur Kacheln im
+  Rechteck bis zur Zoomstufe, Abrufe bis 16 MiB zusammengefasst, Doppelte einmal) nach `/data/karten/<id>.pmtiles`
+  (`*.pmtiles` nicht im HA-Backup). Vorab-Regionen werden fehlend oder älter als `-karten_tage` (30) neu geladen,
+  andere auf Anfrage. Platzprüfung: Ausschnitt + 5 GB Reserve frei (16.12.: 312 GB frei).
+- Regionen (Rechtecke, Überlappung gewollt): Übersicht z0–9 `5.5,47.2,15.1,55.1` (jetzt mit NL/BE-Grenzraum);
+  vorab bis z15: NRW, **Grenzraum** `5.55,50.24,6.42,51.10` (Zuid-Limburg mit Maastricht/Heerlen/Sittard,
+  Ostbelgien mit Eupen/St. Vith, Lüttich am Rand – was mit RWTH-Semesterticket/AVV erreichbar ist), RLP, Saarland,
+  Hessen, BW, Bayern, Niedersachsen/Bremen, **Berlin** `13.08,52.33,13.77,52.68` (neu, ohne Brandenburg). Auf Anfrage:
+  Brandenburg, SH/Hamburg, MV, Sachsen-Anhalt, Sachsen, Thüringen.
+- Übergang: vorhandene Dateien des alten Jobs `map` (`-map`, map/current) liest routing-core, bis eine eigene Fassung
+  da ist. Der Job `map` in routing-jobs tut nichts mehr (Name bleibt für alte Optionen gültig), pmtiles-Werkzeug aus
+  dem Jobs-Image entfernt. Alter Stand unter `/addon_configs/*_routing_jobs/map/` kann weg, sobald alle Vorab-Regionen
+  eigene Dateien haben.
+- Web-Panel (D-56) nutzt die Rasterkacheln statt PMTiles/basemaps (pmtiles.js, basemaps.js, Glyphen entfernt).

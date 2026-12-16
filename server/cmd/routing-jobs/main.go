@@ -15,8 +15,7 @@
 //	          Tile-Stand rechnen (D-12) → footpaths/current/footpaths.csv
 //	geocode   Suchliste (Adressen, Straßen, Orte, Einrichtungen) aus ganzen Ländern (geocode_sources), höchstens
 //	          alle osm_tage → geocode/current/geocode.tsv + geocode.idx
-//	map       Kartenausschnitt (Protomaps-Basiskarte, PMTiles) für die App, höchstens alle osm_tage
-//	          → map/current/region.pmtiles
+//	map       entfällt (D-59): den Kartenbestand lädt routing-core selbst; der Name bleibt gültig (tut nichts)
 //
 // Hat gtfs, footpaths oder geocode einen neuen Stand gebracht, wird am Ende routing-core neu gestartet, falls es läuft.
 //
@@ -51,7 +50,7 @@ import (
 
 var (
 	dir         = flag.String("dir", "/config", "Ablage (HA: Konfigurationsordner des Job-Add-ons)")
-	jobList     = flag.String("job", "gtfs,osm,valhalla,footpaths,geocode,map,rwth", "Jobs, durch Komma getrennt, in dieser Reihenfolge")
+	jobList     = flag.String("job", "gtfs,osm,valhalla,footpaths,geocode,rwth", "Jobs, durch Komma getrennt, in dieser Reihenfolge")
 	sources     = flag.String("osm_sources", "", "Geofabrik-Pfade ohne -latest.osm.pbf, durch Komma getrennt")
 	geoSources  = flag.String("geocode_sources", "europe/germany,europe/netherlands/limburg,europe/belgium", "Adresssuche: ganze Geofabrik-Gebiete, durch Komma getrennt (D-26)")
 	region      = flag.String("region", "/etc/schnellweg/region.geojson", "Regionspolygon (GeoJSON)")
@@ -60,10 +59,6 @@ var (
 	minDisk     = flag.Int64("min_free_disk_mb", 6000, "nötiger freier Platz vor dem Start")
 	force       = flag.Bool("force", false, "auch bei unveränderten Eingängen neu bauen")
 	gtfsBox     = flag.String("gtfs_box", "5.95,50.48,6.45,50.93", "Nahverkehr: Fahrten mit Halt in dieser Box (minlon,minlat,maxlon,maxlat)")
-	mapBox      = flag.String("map_box", "5.8,47.2,15.1,55.1", "Karte: Gesamtausschnitt, alle Regionen liegen darin (minlon,minlat,maxlon,maxlat)")
-	mapZoom     = flag.Int("map_zoom", 15, "Karte: höchste Zoomstufe der Regionen")
-	mapOverview = flag.Int("map_uebersicht_zoom", 9, "Karte: höchste Zoomstufe der Übersicht")
-	mapDays     = flag.Int("map_tage", 30, "Karte erst neu schneiden, wenn der Stand so alt ist (0 = immer prüfen)")
 	osmDays     = flag.Int("osm_tage", 7, "OSM + Valhalla erst neu bauen, wenn der Stand so alt ist (0 = immer prüfen)")
 	rwthURL     = flag.String("rwth_url", "https://maps.rwth-aachen.de/navigator/libraries/rwth/ajax/getBuildings.asp?lang=de&mode=type&q=b", "RWTH-Gebäudeliste (D-18), leer = Job rwth aus")
 	options     = flag.String("options", "", "JSON-Datei mit Optionen (HA-Add-on: /data/options.json)")

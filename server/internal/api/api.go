@@ -4,6 +4,7 @@ package api
 
 import (
 	"encoding/json"
+	"github.com/Lord3n20/SchnellWeg/server/internal/karte"
 	"math"
 	"net/http"
 	"net/netip"
@@ -69,7 +70,7 @@ type Server struct {
 	Live       *rt.Live       // Echtzeit-Feed, nil = nur Fahrplan
 	LiveWait   time.Duration  // so lange wartet eine Anfrage höchstens auf einen Echtzeit-Abruf
 	Geocode    *geocode.Index // Adresssuche, nil = aus
-	MapDir     string         // Kartenstand des Jobs (Ordner mit regionen.json, Glob erlaubt), "" = aus
+	Karte      *karte.Dienst  // Kartenbilder (D-59), nil = aus
 	AppDir     string         // App-Fassung fürs Selbstupdate (version.json + APK, D-42), "" = aus
 	DirectM    float64        // reiner Fußweg als Vergleich bis zu dieser Luftlinie, 0 = aus
 	DirectMax  time.Duration  // … und höchstens so lange (beim gewählten Tempo)
@@ -101,8 +102,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/departures", s.departures)
 	mux.HandleFunc("GET /v1/stops", s.stops)
 	mux.HandleFunc("POST /v1/search", s.search)
-	mux.HandleFunc("GET /v1/map", s.mapIndex)
-	mux.HandleFunc("GET /v1/map/{id}", s.mapFile)
+	if s.Karte != nil { // Kartenbilder vom Server (D-59); die alten PMTiles-Downloads /v1/map sind entfallen
+		mux.HandleFunc("GET /v1/karte/regionen", s.Karte.Regionen)
+		mux.HandleFunc("POST /v1/karte/regionen/{id}", s.Karte.RegionLaden)
+		mux.HandleFunc("GET /v1/karte/bild", s.Karte.Bild)
+		mux.HandleFunc("GET /v1/karte/{z}/{x}/{y}", s.Karte.Kachel)
+	}
 	mux.HandleFunc("GET /v1/app", s.appIndex)
 	mux.HandleFunc("GET /v1/app/apk", s.appFile)
 	mux.HandleFunc("POST /v1/messung", s.messung)
