@@ -840,3 +840,13 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   dem Jobs-Image entfernt. Alter Stand unter `/addon_configs/*_routing_jobs/map/` kann weg, sobald alle Vorab-Regionen
   eigene Dateien haben.
 - Web-Panel (D-56) nutzt die Rasterkacheln statt PMTiles/basemaps (pmtiles.js, basemaps.js, Glyphen entfernt).
+
+## D-60 Kacheln schneller, Studentenverbindungen überall (16.12.)
+- Betreiber 16.12.: Karte lädt auf dem Handy zu langsam, Verbindungs-Fahnen fehlen außerhalb Aachens.
+- Kacheln (kacheln.dart): 8 statt 4 Abrufe parallel; nicht mehr sichtbare Kacheln brechen ihren laufenden Abruf ab und
+  verlassen die Warteschlange (vorher liefen sie zu Ende und belegten Plätze); Reihenfolge: neuester Bildaufbau zuerst,
+  darin von der Mitte nach außen (vorher stur „neueste zuerst“, also vom Rand her). Server war nicht der Engpass
+  (Kachel ≤ 0,2 s, auch ungecacht und parallel).
+- Studentenverbindungen (D-50): Liste aus Couleurbummel v1.0.0alpha (`…with-addresses_unchecked.csv`), ohne
+  Regionsfilter für DE/AT/CH, da die Karte seit D-59 über die alte Region hinausreicht. Anschriften wie bisher über
+  den eigenen Server, sonst einmalig Nominatim (mit Ländercode).
