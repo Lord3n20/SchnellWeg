@@ -4,7 +4,7 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "Region v2 – ganzes Fahrplangebiet (17.12.2026, D-62)",
+        "name": "Region v2 – ganzes Fahrplangebiet (17.12.2026, D-63)",
         "enthaelt": "gtfs_box (5.85,50.3,9.5,52.55) mit 0,05° Rand: ganz NRW, Westfalen bis Osnabrück/Minden, Nordhessen bis Kassel/Gießen, Nord-RLP, Ost-Niederlande (Limburg, Gelderland, Overijssel, Ost-Brabant); dazu wie v1 Süd-Limburg, Ostbelgien, Lüttich"
       },
       "geometry": {
