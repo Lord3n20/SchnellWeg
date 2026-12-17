@@ -169,7 +169,7 @@ func (s *Server) vorDerTuer(w http.ResponseWriter, r *http.Request) {
 		seen := map[string]bool{}
 		g.Abfahrten = []depOut{}
 		for _, si := range g.idx {
-			for _, d := range p.stopDeps(snap, si, base, t0) {
+			for _, d := range p.stopDeps(snap, si, base, t0, false) {
 				if !seen[d.TripID] {
 					seen[d.TripID] = true
 					g.Abfahrten = append(g.Abfahrten, d)

@@ -79,6 +79,7 @@ class TempoProfil {
   Map<String, dynamic> meiden; // Stufen 0–1 und Schalter wie in /v1/route (D-34); fehlt = egal
   bool ticket; // Fahrradticket nötig: nur Anzeige in der App
   bool fern; // Fernverkehr zulassen
+  bool fernbus; // FlixBus/FlixTrain/Fernbusse mit eigenem Ticket zulassen (D-62)
   int auf = 0, ab = 0; // bergauf/bergab: Abweichung vom Tempo in % (D-44)
   int zuFussAb = 0; // bergauf: ab dieser Steigung in % zu Fuß, 0 = aus (ersetzt `auf`)
   /// Belagklasse 1–5 → negative % oder Name eines anderen Profils, dessen Tempo dort gilt (D-44).
@@ -87,7 +88,7 @@ class TempoProfil {
   List<List<num>> lern = []; // aus Fahrten gesammelt: [Steigung, Belag, Meter, Sekunden] (D-46)
   Map<String, dynamic> busLern = {}; // was das Profil über Bus und Bahn gelernt hat (lernen.dart)
 
-  TempoProfil(this.name, this.art, this.kmh, [this.gemessen]) : meiden = {}, ticket = false, fern = false;
+  TempoProfil(this.name, this.art, this.kmh, [this.gemessen]) : meiden = {}, ticket = false, fern = false, fernbus = false;
 
   /// Aus tempo.json; FormatException, wenn der Eintrag nicht passt.
   TempoProfil.json(this.name, Map<String, dynamic> j)
@@ -97,7 +98,8 @@ class TempoProfil {
         titel = _titel(j['titel']),
         meiden = j['meiden'] is Map<String, dynamic> ? Map.of(j['meiden'] as Map<String, dynamic>) : {},
         ticket = j['ticket'] == true,
-        fern = j['fern'] == true {
+        fern = j['fern'] == true,
+        fernbus = j['fernbus'] == true {
     if (!erlaubt(kmh)) throw const FormatException('kmh');
     auf = _prozent(j['auf'], meiden.remove('kmh_auf'), aufBereich);
     ab = _prozent(j['ab'], meiden.remove('kmh_ab'), abBereich);
@@ -185,6 +187,7 @@ class TempoProfil {
         if (meiden.isNotEmpty) 'meiden': meiden,
         if (ticket) 'ticket': true,
         if (fern) 'fern': true,
+        if (fernbus) 'fernbus': true,
         if (auf != 0) 'auf': auf,
         if (ab != 0) 'ab': ab,
         if (zuFussAb != 0) 'zu_fuss_ab': zuFussAb,

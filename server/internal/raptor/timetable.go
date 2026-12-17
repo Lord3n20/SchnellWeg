@@ -37,6 +37,7 @@ type Route struct {
 	NTrips   int
 	Trips    []TripInfo // je Fahrt, parallel zu den Zeilen von Arr/Dep
 	Fern     bool       // Fernverkehr, nicht im Deutschland(semester)ticket
+	Eigen    bool       // eigenes Ticket des Anbieters (FlixBus, FlixTrain, Fernbusse), D-62
 	Bahn     bool       // Schiene (Zug, S-/U-/Straßenbahn): Fahrrad darf mit (D-21), Bus nicht
 }
 
@@ -45,6 +46,7 @@ type TripInfo struct {
 	ID, Line, Headsign string
 	PrevDay            bool // Fahrt des Vortags nach Mitternacht (Zeiten um 24 h verschoben)
 	Fern               bool
+	Eigen              bool // eigenes Ticket (D-62)
 	Bahn               bool
 }
 
@@ -60,6 +62,16 @@ var fernPrefix = regexp.MustCompile(`^(ICE|ECE|ECM|EC|EN|NJ|RJX?|THA|TGV|EST?|FL
 
 // IsFern meldet, ob eine Linie nach ihrem Namen Fernverkehr ist.
 func IsFern(line string) bool { return fernPrefix.MatchString(line) }
+
+// eigenAgentur: Anbieter mit eigenem Ticket (weder Deutschland- noch Verbundticket), D-62. FlixBus steht in de_nv
+// als Agentur „Flixbus“ mit route_type 3 und Liniennummern wie „001“, ist am Namen also nicht zu erkennen.
+var eigenAgentur = regexp.MustCompile(`(?i)flix|blablacar|eurolines|fernbus|intercitybus|regiojet|student ?agency`)
+
+// IsEigen meldet, ob eine Linie ein eigenes Ticket braucht: Agentur wie oben, Fernbus (route_type 200–299) oder
+// FlixTrain (Linie „FLX…“).
+func IsEigen(agentur string, routeType int, line string) bool {
+	return eigenAgentur.MatchString(agentur) || routeType >= 200 && routeType < 300 || strings.HasPrefix(line, "FLX")
+}
 
 // Timetable hält einen Betriebstag kompakt im Speicher.
 type Timetable struct {
@@ -178,6 +190,9 @@ func Load(paths []string, day time.Time, maxWalkM float64) (*Timetable, error) {
 		if t.info.Bahn {
 			b.WriteByte('B')
 		}
+		if t.info.Eigen {
+			b.WriteByte('E')
+		}
 		for _, x := range t.st {
 			b.WriteString(strconv.Itoa(int(x.stop)))
 			b.WriteByte(',')
@@ -201,7 +216,7 @@ func Load(paths []string, day time.Time, maxWalkM float64) (*Timetable, error) {
 		})
 		n := len(p.trips[0].st)
 		r := Route{Stops: make([]int32, n), Arr: make([]int32, 0, n*len(p.trips)), Dep: make([]int32, 0, n*len(p.trips)),
-			NTrips: len(p.trips), Trips: make([]TripInfo, 0, len(p.trips)), Fern: p.trips[0].info.Fern, Bahn: p.trips[0].info.Bahn}
+			NTrips: len(p.trips), Trips: make([]TripInfo, 0, len(p.trips)), Fern: p.trips[0].info.Fern, Eigen: p.trips[0].info.Eigen, Bahn: p.trips[0].info.Bahn}
 		for i, x := range p.trips[0].st {
 			r.Stops[i] = x.stop
 		}
@@ -263,8 +278,12 @@ func (tt *Timetable) loadFeed(path, pre string, day time.Time, fern bool) ([]*tr
 			}
 		})
 	}
+	agentur := map[string]string{}
+	_ = each(z, "agency.txt", func(g func(string) string) {
+		agentur[strings.Clone(g("agency_id"))] = strings.Clone(g("agency_name"))
+	})
 	lines := map[string]string{}
-	bahn := map[string]bool{}
+	bahn, eigen := map[string]bool{}, map[string]bool{}
 	_ = each(z, "routes.txt", func(g func(string) string) {
 		n := g("route_short_name")
 		if n == "" {
@@ -272,19 +291,28 @@ func (tt *Timetable) loadFeed(path, pre string, day time.Time, fern bool) ([]*tr
 		}
 		id := strings.Clone(g("route_id"))
 		lines[id] = strings.Clone(n)
-		if t, err := strconv.Atoi(g("route_type")); err == nil && IsBahn(t) {
+		t, err := strconv.Atoi(g("route_type"))
+		if err == nil && IsBahn(t) {
 			bahn[id] = true
+		}
+		a, ok := agentur[g("agency_id")]
+		if !ok && len(agentur) == 1 { // agency_id darf fehlen, wenn der Feed nur eine Agentur hat
+			for _, a = range agentur {
+			}
+		}
+		if IsEigen(a, t, n) {
+			eigen[id] = true
 		}
 	})
 	type tripMeta struct {
-		days     uint8
-		line, hs string
-		bahn     bool
+		days        uint8
+		line, hs    string
+		bahn, eigen bool
 	}
 	tripOK := map[string]tripMeta{}
 	if err := each(z, "trips.txt", func(g func(string) string) {
 		if d := svc[g("service_id")]; d != 0 {
-			tripOK[strings.Clone(g("trip_id"))] = tripMeta{d, lines[g("route_id")], strings.Clone(g("trip_headsign")), bahn[g("route_id")]}
+			tripOK[strings.Clone(g("trip_id"))] = tripMeta{d, lines[g("route_id")], strings.Clone(g("trip_headsign")), bahn[g("route_id")], eigen[g("route_id")]}
 		}
 	}); err != nil {
 		return nil, err
@@ -312,7 +340,7 @@ func (tt *Timetable) loadFeed(path, pre string, day time.Time, fern bool) ([]*tr
 		if t == nil {
 			id = strings.Clone(id)
 			m := tripOK[id]
-			t = &trip{info: TripInfo{ID: pre + id, Line: m.line, Headsign: m.hs, Fern: fern || IsFern(m.line), Bahn: m.bahn}}
+			t = &trip{info: TripInfo{ID: pre + id, Line: m.line, Headsign: m.hs, Fern: fern || IsFern(m.line), Eigen: m.eigen, Bahn: m.bahn}}
 			trips[id] = t
 		}
 		t.st = append(t.st, st{seq, s, a, d})

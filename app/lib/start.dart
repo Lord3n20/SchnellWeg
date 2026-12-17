@@ -423,7 +423,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
         for (final (k, _) in roh)
           api
               .route(p.lat, p.lon, k.lat, k.lon,
-                  kmh: _tempo.kmh, art: _tempo.serverArt, meiden: _tempo.serverMeiden, ticket: _tempo.ticket, wegArt: _tempo.wegArt, fern: _tempo.fern)
+                  kmh: _tempo.kmh, art: _tempo.serverArt, meiden: _tempo.serverMeiden, ticket: _tempo.ticket, wegArt: _tempo.wegArt, fern: _tempo.fern, fernbus: _tempo.fernbus)
               .then<Verbindung?>((r) => r.$1.isEmpty ? null : r.$1.reduce((a, c) => c.ankunft.isBefore(a.ankunft) ? c : a),
                   onError: (Object _) => null),
       ]);
@@ -665,7 +665,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
           ziel: LatLng(ziel.lat, ziel.lon),
           neu: (von) async {
             final (roh, _) = await api.route(von.lat, von.lon, ziel.lat, ziel.lon,
-                kmh: tempo.kmh, art: tempo.serverArt, meiden: tempo.serverMeiden, ticket: tempo.ticket, wegArt: tempo.wegArt, fern: tempo.fern);
+                kmh: tempo.kmh, art: tempo.serverArt, meiden: tempo.serverMeiden, ticket: tempo.ticket, wegArt: tempo.wegArt, fern: tempo.fern, fernbus: tempo.fernbus);
             return nachRang(roh);
           },
         ),
@@ -732,7 +732,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
       }
       if (p == null || !mounted || nr != _ladeNr) return;
       final (roh, rt) = await api.route(p.lat, p.lon, ziel.lat, ziel.lon,
-          kmh: tempo.kmh, art: tempo.serverArt, meiden: tempo.serverMeiden, ticket: tempo.ticket, wegArt: tempo.wegArt, fern: tempo.fern, knapp: start == null);
+          kmh: tempo.kmh, art: tempo.serverArt, meiden: tempo.serverMeiden, ticket: tempo.ticket, wegArt: tempo.wegArt, fern: tempo.fern, fernbus: tempo.fernbus, knapp: start == null);
       final v = nachGelerntem(nachRang(roh), tempo);
       if (!mounted || nr != _ladeNr || v.isEmpty || _ziel != ziel || _start != start || _zeit != null || !tempo.gleich(_tempo)) return;
       final vorher = _verbindungen;
@@ -774,7 +774,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     }
     if (start == null) _pos = p; // ein gewählter Start bewegt den eigenen Punkt nicht
     try {
-      final (roh, rt) = await _api!.route(p.lat, p.lon, ziel.lat, ziel.lon, kmh: _tempo.kmh, art: _tempo.serverArt, meiden: _tempo.serverMeiden, ticket: _tempo.ticket, wegArt: _tempo.wegArt, fern: _tempo.fern, lang: lang, ab: _zeit, ankunft: _ankunft, knapp: start == null);
+      final (roh, rt) = await _api!.route(p.lat, p.lon, ziel.lat, ziel.lon, kmh: _tempo.kmh, art: _tempo.serverArt, meiden: _tempo.serverMeiden, ticket: _tempo.ticket, wegArt: _tempo.wegArt, fern: _tempo.fern, fernbus: _tempo.fernbus, lang: lang, ab: _zeit, ankunft: _ankunft, knapp: start == null);
       final v = nachGelerntem(nachRang(roh), _tempo);
       if (!mounted || nr != _ladeNr || _ziel != ziel || _start != start || (von != null && v.isEmpty)) return;
       if (von != null) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Route neu berechnet')));
@@ -896,7 +896,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     if (_halt case final halt?) {
       // Nur die gewählte Haltestelle abfragen; die Liste darunter ist nicht zu sehen.
       try {
-        final (abf, rt) = await _api!.abfahrten(halt.ids, n: 10);
+        final (abf, rt) = await _api!.abfahrten(halt.ids, n: 10, fernbus: _tempo.fernbus);
         halt.abfahrten = [for (final id in halt.ids) ...?abf[id]]..sort((a, b) => a.erwartet.compareTo(b.erwartet));
         halt.rt = rt;
         halt.fehler = null;
@@ -905,7 +905,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
       }
     } else if (ids.isNotEmpty) {
       try {
-        final (abf, rt) = await _api!.abfahrten(ids);
+        final (abf, rt) = await _api!.abfahrten(ids, fernbus: _tempo.fernbus);
         for (final g in _gruppen) {
           g.abfahrten = [for (final id in g.ids) ...?abf[id]]..sort((a, b) => a.erwartet.compareTo(b.erwartet));
         }
@@ -1349,7 +1349,7 @@ class _VerbindungZeile extends StatelessWidget {
         teile.add(TextSpan(
             text: ' (${vs > 0 ? '+' : ''}$vs)', style: TextStyle(color: vs > 0 ? farbe.error : farbe.primary)));
       }
-      if (a.fern) teile.add(TextSpan(text: ' €', style: TextStyle(color: farbe.tertiary)));
+      if (a.fern || a.eigen) teile.add(TextSpan(text: ' €', style: TextStyle(color: farbe.tertiary)));
       if (a.rad) teile.add(TextSpan(text: ' 🚲€', style: TextStyle(color: farbe.tertiary)));
       if (a.risiko) teile.add(TextSpan(text: ' ⚠', style: TextStyle(color: farbe.error)));
     }

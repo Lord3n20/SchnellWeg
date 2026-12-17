@@ -402,6 +402,12 @@ class _ProfilSeiteState extends State<ProfilSeite> {
               value: !p.fern,
               onChanged: (v) => setState(() => p.fern = !v),
             ),
+            SwitchListTile(
+              title: const Text('Fernbusse/FlixBus (eigenes Ticket)'),
+              subtitle: const Text('FlixBus, FlixTrain und andere Fernbusse in Verbindungen und Abfahrten zeigen'),
+              value: p.fernbus,
+              onChanged: (v) => setState(() => p.fernbus = v),
+            ),
             if (p.eigen)
               SwitchListTile(
                 title: const Text('Fahrradticket nötig'),

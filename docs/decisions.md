@@ -857,3 +857,17 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   Valhalla fing beide Halte an derselben Kante 600 m nordwestlich und lieferte eine Form aus einem Punkt; die App
   zeichnete die Fußlinie vom Halt dorthin. Jetzt meldet Valhalla keinen Weg, die Form bleibt leer, die App zeichnet
   gerade (Zeit wie bisher als Luftlinien-Schätzung). Auto behält 2 km (autoFangM).
+
+## D-62 Fernbusse/FlixBus nur auf Wunsch (17.12.)
+- Anlass: Die App bot Enzo eine FlixBus-Verbindung an; dafür braucht man ein eigenes Ticket (weder Deutschland- noch
+  Verbundticket). FlixBus steht in de_nv (also in sr_gtfs) als Agentur „Flixbus“ mit `route_type` 3 und Linien wie
+  „001“, ist am Liniennamen also nicht zu erkennen; FlixTrain steht in de_fv (Agentur „Flixtrain“, Linien FLX10/20/30).
+- Gleicher Mechanismus wie der Fernverkehrsfilter (D-34 `fern`): routing-core markiert Muster als `Eigen`
+  (`raptor.IsEigen`: Agenturname Flix/BlaBlaCar/Eurolines/Fernbus/Intercitybus/RegioJet/Student Agency, `route_type`
+  200–299 oder Linie „FLX…“), der Router lässt sie mit `NoEigen` aus. Eigen ist unabhängig von `fern`: FlixTrain
+  bleibt auch mit `fern: true` draußen, solange `fernbus` fehlt.
+- POST /v1/route und /v1/departures nehmen `fernbus: true`; ohne das Feld (alte Apps, Natalia, Web-Panel, Nokia)
+  sind Fernbusse ausgeblendet. Fahrten und Abfahrten tragen `eigen: true`; die App zeigt „· eigenes Ticket €“ bzw. „€“.
+- App: Profil-Schalter „Fernbusse/FlixBus (eigenes Ticket)“ (`fernbus` in tempo.json), standardmäßig aus; gilt für
+  Verbindungen, Abfahrten und den Losgeh-Wecker. Neue App braucht routing-core mit D-62 (unbekanntes Feld → 400).
+- Status: umgesetzt (routing-core 0.1.63, App 0.2.26).

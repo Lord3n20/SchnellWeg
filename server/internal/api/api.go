@@ -132,14 +132,16 @@ func (p point) ok() bool {
 }
 
 type routeReq struct {
-	From  point      `json:"from"`
-	To    point      `json:"to"`
-	Time  *time.Time `json:"time"`  // Abfahrt frühestens; fehlt sie, gilt jetzt
-	Fern  bool       `json:"fern"`  // Fernverkehr zulassen; sonst nur, was das Deutschlandsemesterticket abdeckt
-	Debug bool       `json:"debug"` // Zeiten der Valhalla-Aufrufe aufschlüsseln (nur Messung, keine Orte)
-	KMH   *float64   `json:"kmh"`   // Gehtempo (App-Einstellung, D-12); fehlt es, gilt BaseKMH; beim Auto Höchsttempo
-	Art   string     `json:"art"`   // fuss (Standard) | einrad | klapprad | fixie | rennrad | mtb (D-21, D-22) | auto (D-32); rad = fixie
-	Lang  bool       `json:"lang"`  // auch mit sehr langem Zugangsweg (> LangM) genau rechnen (D-25)
+	From point      `json:"from"`
+	To   point      `json:"to"`
+	Time *time.Time `json:"time"` // Abfahrt frühestens; fehlt sie, gilt jetzt
+	Fern bool       `json:"fern"` // Fernverkehr zulassen; sonst nur, was das Deutschlandsemesterticket abdeckt
+	// Fernbus: auch FlixBus/FlixTrain/Fernbusse mit eigenem Ticket (D-62); fehlt es, bleiben sie draußen
+	Fernbus bool     `json:"fernbus"`
+	Debug   bool     `json:"debug"` // Zeiten der Valhalla-Aufrufe aufschlüsseln (nur Messung, keine Orte)
+	KMH     *float64 `json:"kmh"`   // Gehtempo (App-Einstellung, D-12); fehlt es, gilt BaseKMH; beim Auto Höchsttempo
+	Art     string   `json:"art"`   // fuss (Standard) | einrad | klapprad | fixie | rennrad | mtb (D-21, D-22) | auto (D-32); rad = fixie
+	Lang    bool     `json:"lang"`  // auch mit sehr langem Zugangsweg (> LangM) genau rechnen (D-25)
 	// Ankunft: time ist die späteste Ankunft statt der frühesten Abfahrt (D-27)
 	Ankunft bool `json:"ankunft"`
 	// Knapp: auch Verbindungen, für die man bis zu 2,5 min früher hätte losgehen müssen, wenn sie mit schnellerem
@@ -208,6 +210,7 @@ type legOut struct {
 	Headsign string       `json:"headsign,omitempty"`
 	TripID   string       `json:"trip_id,omitempty"`
 	Fern     bool         `json:"fern,omitempty"`     // nicht im Deutschlandticket
+	Eigen    bool         `json:"eigen,omitempty"`    // eigenes Ticket des Anbieters (FlixBus …, D-62)
 	Rad      bool         `json:"rad,omitempty"`      // Fahrrad fährt mit: Fahrradticket nötig (D-21; nicht beim Klapprad)
 	Risk     bool         `json:"risk,omitempty"`     // Anschluss an diese Fahrt laut Prognose gefährdet
 	Schritte []schrittOut `json:"schritte,omitempty"` // Weg von Tür zu Tür: Abbiegehinweise
@@ -343,7 +346,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	case <-r.Context().Done():
 		return
 	}
-	rt.NoFern, rt.WalkScale, rt.NurBahn = !req.Fern, scale, art.NurBahn
+	rt.NoFern, rt.NoEigen, rt.WalkScale, rt.NurBahn = !req.Fern, !req.Fernbus, scale, art.NurBahn
 	maxTrips := s.MaxTrips
 	if req.Meiden != nil && req.Meiden.Umstiege != nil {
 		maxTrips = min(maxTrips, *req.Meiden.Umstiege+1)
@@ -530,7 +533,7 @@ func convert(tt *raptor.Timetable, base time.Time, j raptor.Journey) journeyOut 
 		lo := legOut{Mode: "walk", From: stop(l.From), To: stop(l.To), Dep: at(l.Dep), Arr: at(l.Arr)}
 		if l.Kind == raptor.Ride {
 			ti := tt.Routes[l.Route].Trips[l.Trip]
-			lo.Mode, lo.Line, lo.Headsign, lo.TripID, lo.Fern = "ride", ti.Line, ti.Headsign, ti.ID, tt.Routes[l.Route].Fern
+			lo.Mode, lo.Line, lo.Headsign, lo.TripID, lo.Fern, lo.Eigen = "ride", ti.Line, ti.Headsign, ti.ID, tt.Routes[l.Route].Fern, tt.Routes[l.Route].Eigen
 		}
 		out.Legs = append(out.Legs, lo)
 	}
