@@ -1,1 +1,1 @@
-Die Karte lädt schneller: Gegenden, an denen du schon vorbeigeschoben oder -gezoomt hast, bremsen nicht mehr, und die Mitte des Bildschirms kommt zuerst. Die Fahnen der Studentenverbindungen stehen jetzt in ganz Deutschland, Österreich und der Schweiz auf der Karte, nicht mehr nur in Aachen.
+Die Karte springt nicht mehr von selbst in die Übersicht zurück, wenn du sie verschoben oder hineingezoomt hast. Sie passt sich nur noch an, wenn du eine andere Verbindung oder ein neues Ziel wählst.
