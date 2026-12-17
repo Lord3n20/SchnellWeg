@@ -79,7 +79,7 @@ class TempoProfil {
   Map<String, dynamic> meiden; // Stufen 0–1 und Schalter wie in /v1/route (D-34); fehlt = egal
   bool ticket; // Fahrradticket nötig: nur Anzeige in der App
   bool fern; // Fernverkehr zulassen
-  bool fernbus; // FlixBus/FlixTrain/Fernbusse mit eigenem Ticket zulassen (D-63)
+  bool fernbus; // FlixBus/FlixTrain/Fernbusse mit eigenem Ticket zulassen (D-62)
   int auf = 0, ab = 0; // bergauf/bergab: Abweichung vom Tempo in % (D-44)
   int zuFussAb = 0; // bergauf: ab dieser Steigung in % zu Fuß, 0 = aus (ersetzt `auf`)
   /// Belagklasse 1–5 → negative % oder Name eines anderen Profils, dessen Tempo dort gilt (D-44).
