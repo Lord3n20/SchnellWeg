@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// D-62: Fahrten mit eigenem Ticket (FlixBus …) nur mit "fernbus": true, in Route und Abfahrten.
+// D-63: Fahrten mit eigenem Ticket (FlixBus …) nur mit "fernbus": true, in Route und Abfahrten.
 func TestFernbus(t *testing.T) {
 	s := testServer(time.Date(2026, 10, 28, 0, 0, 0, 0, Berlin))
 	s.Current().TT.Routes[0].Eigen = true

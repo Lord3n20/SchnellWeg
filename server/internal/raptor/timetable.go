@@ -37,7 +37,7 @@ type Route struct {
 	NTrips   int
 	Trips    []TripInfo // je Fahrt, parallel zu den Zeilen von Arr/Dep
 	Fern     bool       // Fernverkehr, nicht im Deutschland(semester)ticket
-	Eigen    bool       // eigenes Ticket des Anbieters (FlixBus, FlixTrain, Fernbusse), D-62
+	Eigen    bool       // eigenes Ticket des Anbieters (FlixBus, FlixTrain, Fernbusse), D-63
 	Bahn     bool       // Schiene (Zug, S-/U-/Straßenbahn): Fahrrad darf mit (D-21), Bus nicht
 }
 
@@ -46,7 +46,7 @@ type TripInfo struct {
 	ID, Line, Headsign string
 	PrevDay            bool // Fahrt des Vortags nach Mitternacht (Zeiten um 24 h verschoben)
 	Fern               bool
-	Eigen              bool // eigenes Ticket (D-62)
+	Eigen              bool // eigenes Ticket (D-63)
 	Bahn               bool
 }
 
@@ -63,7 +63,7 @@ var fernPrefix = regexp.MustCompile(`^(ICE|ECE|ECM|EC|EN|NJ|RJX?|THA|TGV|EST?|FL
 // IsFern meldet, ob eine Linie nach ihrem Namen Fernverkehr ist.
 func IsFern(line string) bool { return fernPrefix.MatchString(line) }
 
-// eigenAgentur: Anbieter mit eigenem Ticket (weder Deutschland- noch Verbundticket), D-62. FlixBus steht in de_nv
+// eigenAgentur: Anbieter mit eigenem Ticket (weder Deutschland- noch Verbundticket), D-63. FlixBus steht in de_nv
 // als Agentur „Flixbus“ mit route_type 3 und Liniennummern wie „001“, ist am Namen also nicht zu erkennen.
 var eigenAgentur = regexp.MustCompile(`(?i)flix|blablacar|eurolines|fernbus|intercitybus|regiojet|student ?agency`)
 

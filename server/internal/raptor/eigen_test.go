@@ -25,7 +25,7 @@ func TestIsEigen(t *testing.T) {
 }
 
 // FlixBus aus de_nv: Agentur „Flixbus“, route_type 3, Linie „001“ → Eigen; der ASEAG-Bus nicht. Ohne fernbus
-// (NoEigen) findet der Router nur den langsameren ASEAG-Bus (D-62).
+// (NoEigen) findet der Router nur den langsameren ASEAG-Bus (D-63).
 func TestEigenLadenUndFiltern(t *testing.T) {
 	pfad := filepath.Join(t.TempDir(), "g.zip")
 	f, err := os.Create(pfad)
