@@ -2,6 +2,7 @@ package api
 
 import (
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -818,5 +819,23 @@ func TestSperrungNurAufDerRampeSelbst(t *testing.T) {
 		if got := len(aufDerRoute([]Meldung{{Art: f.art, Form: f.form}}, route)); got != f.soll {
 			t.Errorf("%s %v: %d", f.art, f.form[0], got)
 		}
+	}
+}
+
+// Fußwege fangen nur in der Nähe: ohne Fußwege an den Halten (Lücke in den Tiles) meldet Valhalla keinen Weg, statt
+// beide Halte an einer fernen Kante zu fangen (Umstieg Dieringhausen Bf: Form aus einem Punkt 600 m entfernt).
+func TestFussFangNurNah(t *testing.T) {
+	var gefragt vhRouteReq
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewDecoder(r.Body).Decode(&gefragt)
+		w.WriteHeader(400) // Valhalla: keine passende Kante im Fangradius
+	}))
+	defer ts.Close()
+	v := &Valhalla{URL: ts.URL, Timeout: time.Second, Client: ts.Client()}
+	if _, err := v.Route(context.Background(), 50.985035, 7.542884, 50.984943, 7.542237, []Kosten{{Costing: "pedestrian", Faktor: 1}}); err == nil {
+		t.Error("Weg trotz Fehler")
+	}
+	if len(gefragt.Locations) != 2 || gefragt.Locations[0].SearchCutoff != fussFangM || gefragt.Locations[1].SearchCutoff != fussFangM {
+		t.Errorf("Fangradius: %+v", gefragt.Locations)
 	}
 }
