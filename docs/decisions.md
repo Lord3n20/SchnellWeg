@@ -857,3 +857,15 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   Valhalla fing beide Halte an derselben Kante 600 m nordwestlich und lieferte eine Form aus einem Punkt; die App
   zeichnete die Fußlinie vom Halt dorthin. Jetzt meldet Valhalla keinen Weg, die Form bleibt leer, die App zeichnet
   gerade (Zeit wie bisher als Luftlinien-Schätzung). Auto behält 2 km (autoFangM).
+
+## D-62 Valhalla-Tiles fürs ganze Fahrplangebiet (17.12.)
+- Ursache der geraden Fußlinien im Oberbergischen (Gummersbach, Bergneustadt) und auch z. B. in Moers: das Regionspolygon
+  der Tiles (config/region.geojson v1, nur Aachen–Köln–Bonn bis 7,25° O / 51,12° N) war viel kleiner als das Fahrplangebiet
+  (`gtfs_box` 5,85–9,5° O, 50,3–52,55° N). Außerhalb gab es im Graph gar keine Wege; mit D-61 fängt Valhalla dort nichts
+  mehr, vorher fing es an der nächsten Kante am Rand (bei Dieringhausen 600 m daneben).
+- Region v2 = `gtfs_box` mit 0,05° Rand plus der bisherige Westteil (Süd-Limburg, Ostbelgien, Lüttich). `osm_sources` dazu:
+  ganz NRW statt der Regbez. Köln/Düsseldorf, dazu Niedersachsen, Hessen, NL Gelderland/Overijssel/Noord-Brabant (Rest wie
+  bisher). Damit gelten auch die Umstiegswege (footpaths, nur Halte in `gtfs_box`) überall auf echten Wegen.
+- Wird `gtfs_box` vergrößert, muss das Polygon mitwachsen (und `osm_sources` es abdecken).
+- Gerade Linie bleibt nur Notlösung, wenn Valhalla keinen Weg findet. Umstiege am selben Halt (gleiche Koordinaten, z. B.
+  die Gleise von Köln Hbf) haben keine Form.

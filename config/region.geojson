@@ -4,15 +4,14 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "Region Aachen – Vorschlag v1 (27.10.2026)",
-        "enthaelt": "Aachen, StädteRegion, Düren, Heinsberg, Köln, Bonn, Nordeifel bis Monschau/Schleiden/Gemünd, Süd-Limburg (Maastricht, Heerlen, Sittard, Kerkrade, Vaals), Ostbelgien (Eupen, St. Vith-Nord), Lüttich"
+        "name": "Region v2 – ganzes Fahrplangebiet (17.12.2026, D-62)",
+        "enthaelt": "gtfs_box (5.85,50.3,9.5,52.55) mit 0,05° Rand: ganz NRW, Westfalen bis Osnabrück/Minden, Nordhessen bis Kassel/Gießen, Nord-RLP, Ost-Niederlande (Limburg, Gelderland, Overijssel, Ost-Brabant); dazu wie v1 Süd-Limburg, Ostbelgien, Lüttich"
       },
       "geometry": {
         "type": "Polygon",
         "coordinates": [[
-          [5.45, 50.55], [5.45, 50.98], [5.80, 51.08], [6.20, 51.12], [6.75, 51.10],
-          [7.15, 51.05], [7.25, 50.85], [7.20, 50.65], [6.90, 50.45], [6.40, 50.38],
-          [6.05, 50.40], [5.70, 50.50], [5.45, 50.55]
+          [5.45, 50.55], [5.45, 50.98], [5.80, 51.08], [5.80, 52.60], [9.55, 52.60],
+          [9.55, 50.25], [6.40, 50.25], [6.05, 50.40], [5.70, 50.50], [5.45, 50.55]
         ]]
       }
     }
