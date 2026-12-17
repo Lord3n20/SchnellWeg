@@ -858,7 +858,7 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   zeichnete die Fußlinie vom Halt dorthin. Jetzt meldet Valhalla keinen Weg, die Form bleibt leer, die App zeichnet
   gerade (Zeit wie bisher als Luftlinien-Schätzung). Auto behält 2 km (autoFangM).
 
-## D-62 Valhalla-Tiles fürs ganze Fahrplangebiet (17.12.)
+## D-63 Valhalla-Tiles fürs ganze Fahrplangebiet (17.12.)
 - Ursache der geraden Fußlinien im Oberbergischen (Gummersbach, Bergneustadt) und auch z. B. in Moers: das Regionspolygon
   der Tiles (config/region.geojson v1, nur Aachen–Köln–Bonn bis 7,25° O / 51,12° N) war viel kleiner als das Fahrplangebiet
   (`gtfs_box` 5,85–9,5° O, 50,3–52,55° N). Außerhalb gab es im Graph gar keine Wege; mit D-61 fängt Valhalla dort nichts
