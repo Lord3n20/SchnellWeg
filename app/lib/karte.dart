@@ -43,6 +43,16 @@ class Strecke {
   Strecke(this.punkte, this.fuss, this.linie, {this.zwischen = const []});
 }
 
+/// Inhaltsvergleich: dieselbe Route kommt beim Neuladen als neue Liste.
+bool gleicheStrecken(List<Strecke> a, List<Strecke> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].fuss != b[i].fuss || a[i].linie != b[i].linie || !listEquals(a[i].punkte, b[i].punkte)) return false;
+  }
+  return true;
+}
+
 /// Linienfarbe, stabil je Liniennummer.
 Color linienFarbe(String linie) {
   const farben = [
@@ -109,7 +119,8 @@ class _KarteState extends State<Karte> {
   @override
   void didUpdateWidget(Karte alt) {
     super.didUpdateWidget(alt);
-    if (alt.strecken != widget.strecken || alt.ziel != widget.ziel) _folgen = true;
+    // nur bei wirklich neuer Route/neuem Ziel neu einpassen; gleiche Route als neue Liste (Neuladen) lässt den Ausschnitt in Ruhe
+    if (!gleicheStrecken(alt.strecken, widget.strecken) || alt.ziel != widget.ziel) _folgen = true;
     final m = widget.markiert;
     if (m != null && m != alt.markiert && _bereit && !_kamera.camera.visibleBounds.contains(m)) {
       _folgen = false; // Haltestelle aus der Liste liegt außerhalb des Ausschnitts: hinbewegen, Zoom bleibt
