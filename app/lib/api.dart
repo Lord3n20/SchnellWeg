@@ -28,7 +28,7 @@ class Abfahrt {
   final String line, headsign, tripId;
   final DateTime dep;
   final DateTime? depRt;
-  final bool canceled, fern;
+  final bool canceled, fern, eigen; // eigen: eigenes Ticket des Anbieters (FlixBus …, D-63)
 
   Abfahrt.json(Map<String, dynamic> j)
       : line = j['line'] as String,
@@ -37,7 +37,8 @@ class Abfahrt {
         dep = DateTime.parse(j['dep'] as String).toLocal(),
         depRt = j['dep_rt'] == null ? null : DateTime.parse(j['dep_rt'] as String).toLocal(),
         canceled = j['canceled'] == true,
-        fern = j['fern'] == true;
+        fern = j['fern'] == true,
+        eigen = j['eigen'] == true;
 
   DateTime get erwartet => depRt ?? dep;
 
@@ -102,7 +103,7 @@ class Abschnitt {
   final DateTime ab, an;
   final DateTime? abRt, anRt;
   final String linie, ziel;
-  final bool fern, risiko, faelltAus, entfaellt;
+  final bool fern, eigen, risiko, faelltAus, entfaellt; // eigen: eigenes Ticket (FlixBus …, D-63)
   final bool rad; // Fahrrad fährt mit → Fahrradticket nötig (D-21)
   final String wegArt; // womit man den Weg ohne Fahrt zurücklegt: fuss | rad | eigen (Anzeige, D-34)
   final String form; // Fußweg/Auto: Wegform (encoded polyline, Genauigkeit 6), "" = unbekannt
@@ -121,6 +122,7 @@ class Abschnitt {
         linie = (j['line'] as String?) ?? '',
         ziel = (j['headsign'] as String?) ?? '',
         fern = j['fern'] == true,
+        eigen = j['eigen'] == true,
         rad = j['rad'] == true || ticket && j['mode'] == 'ride',
         risiko = j['risk'] == true,
         faelltAus = j['canceled'] == true,
@@ -309,8 +311,8 @@ class Api {
   }
 
   /// Nächste Abfahrten je Halt-ID (höchstens 30 IDs) und ob der Echtzeitstand verfügbar war.
-  Future<(Map<String, List<Abfahrt>>, bool)> abfahrten(List<String> ids, {int n = 3}) async {
-    final (_, _, daten) = await _anfrage('POST', '/v1/departures', body: {'stops': ids, 'n': n});
+  Future<(Map<String, List<Abfahrt>>, bool)> abfahrten(List<String> ids, {int n = 3, bool fernbus = false}) async {
+    final (_, _, daten) = await _anfrage('POST', '/v1/departures', body: {'stops': ids, 'n': n, if (fernbus) 'fernbus': true});
     final j = jsonDecode(utf8.decode(daten)) as Map<String, dynamic>;
     final out = <String, List<Abfahrt>>{};
     (j['departures'] as Map<String, dynamic>).forEach((id, l) {
@@ -374,7 +376,7 @@ class Api {
 
   /// Verbindungen (mehrere Abfahrten, ggf. knappe vorn) und ob der Echtzeitstand verfügbar war.
   Future<(List<Verbindung>, bool)> route(double vonLat, double vonLon, double nachLat, double nachLon,
-      {DateTime? ab, bool ankunft = false, double? kmh, String? art, Map<String, dynamic>? meiden, bool ticket = false, String wegArt = 'fuss', bool fern = false, bool lang = false, bool knapp = false}) async {
+      {DateTime? ab, bool ankunft = false, double? kmh, String? art, Map<String, dynamic>? meiden, bool ticket = false, String wegArt = 'fuss', bool fern = false, bool fernbus = false, bool lang = false, bool knapp = false}) async {
     final (_, _, daten) = await _anfrage('POST', '/v1/route',
         body: {
           'from': {'lat': vonLat, 'lon': vonLon},
@@ -382,6 +384,7 @@ class Api {
           if (ab != null) 'time': ab.toUtc().toIso8601String(),
           if (ab != null && ankunft) 'ankunft': true, // ab ist dann die späteste Ankunft (D-27)
           if (fern) 'fern': true,
+          if (fernbus) 'fernbus': true, // FlixBus/FlixTrain/Fernbusse mit eigenem Ticket (D-63)
           'kmh': ?kmh,
           'art': ?art, // fuss | auto (D-32); sonst entscheidet meiden
           'meiden': ?meiden, // was die Route meiden soll (D-34)

@@ -148,6 +148,8 @@ type depReq struct {
 	Stops []string   `json:"stops"` // Halte-IDs wie in /v1/stops
 	Time  *time.Time `json:"time"`
 	N     int        `json:"n"` // Abfahrten je Halt, Standard 3
+	// Fernbus: auch Fahrten mit eigenem Ticket (FlixBus …, D-63); sonst ausgeblendet
+	Fernbus bool `json:"fernbus"`
 }
 
 type depOut struct {
@@ -156,6 +158,7 @@ type depOut struct {
 	Dep      time.Time `json:"dep"`
 	TripID   string    `json:"trip_id"`
 	Fern     bool      `json:"fern,omitempty"`
+	Eigen    bool      `json:"eigen,omitempty"` // eigenes Ticket (D-63)
 	liveOut
 	delay int32 // zum Sortieren
 }
@@ -208,7 +211,7 @@ func (s *Server) departures(w http.ResponseWriter, r *http.Request) {
 			out[id] = []depOut{} // unbekannt (anderer Fahrplanstand); nie null: ältere Apps brechen daran ab
 			continue
 		}
-		list := p.stopDeps(snap, si, base, t0)
+		list := p.stopDeps(snap, si, base, t0, req.Fernbus)
 		if len(list) > req.N {
 			list = list[:req.N]
 		}
@@ -220,15 +223,15 @@ func (s *Server) departures(w http.ResponseWriter, r *http.Request) {
 }
 
 // stopDeps liefert die Abfahrten eines Halts im Zeitfenster um t0 (Fahrplan + Echtzeit, mit Nachlauf), sortiert
-// nach erwarteter Zeit.
-func (p *Plan) stopDeps(snap *rt.Snapshot, si int32, base time.Time, t0 int32) []depOut {
+// nach erwarteter Zeit. Fahrten mit eigenem Ticket (D-63) nur mit fernbus.
+func (p *Plan) stopDeps(snap *rt.Snapshot, si int32, base time.Time, t0 int32, fernbus bool) []depOut {
 	tt := p.TT
 	list := []depOut{} // auch ohne Abfahrt im Zeitfenster eine Liste, nie null
 	for k, ri := range tt.StopRoutes[si] {
 		rr := &tt.Routes[ri]
 		pos := tt.StopPos[si][k]
-		if int(pos) == len(rr.Stops)-1 {
-			continue // Endhalt: keine Abfahrt
+		if int(pos) == len(rr.Stops)-1 || rr.Eigen && !fernbus {
+			continue // Endhalt: keine Abfahrt; eigenes Ticket nur auf Wunsch
 		}
 		n := len(rr.Stops)
 		for ti := 0; ti < rr.NTrips; ti++ {
@@ -238,7 +241,7 @@ func (p *Plan) stopDeps(snap *rt.Snapshot, si int32, base time.Time, t0 int32) [
 			}
 			info := rr.Trips[ti]
 			d := depOut{Line: info.Line, Headsign: info.Headsign, Dep: base.Add(time.Duration(dep) * time.Second),
-				TripID: info.ID, Fern: rr.Fern}
+				TripID: info.ID, Fern: rr.Fern, Eigen: rr.Eigen}
 			exp, nachlauf := dep, nachlaufPlan
 			if tl := p.tripLive(snap, ri, int32(ti)); tl != nil {
 				d.Canceled, d.Skipped = tl.canceled, tl.skipped[pos]

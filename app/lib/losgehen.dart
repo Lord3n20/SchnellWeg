@@ -127,6 +127,7 @@ class Losgehen extends ChangeNotifier {
           'art': tempo.serverArt,
           'meiden': tempo.serverMeiden,
           'fern': tempo.fern,
+          'fernbus': tempo.fernbus,
           'titel': t.titel,
           'ort': t.ort,
           'beginn': t.beginn.millisecondsSinceEpoch,
@@ -165,7 +166,8 @@ class Losgehen extends ChangeNotifier {
         kmh: (a['kmh'] as num).toDouble(),
         art: a['art'] as String?,
         meiden: a['meiden'] as Map<String, dynamic>?,
-        fern: a['fern'] == true);
+        fern: a['fern'] == true,
+        fernbus: a['fernbus'] == true);
     Verbindung? v;
     for (final x in vs) {
       if (v == null || x.ab.isAfter(v.ab)) v = x;

@@ -1,1 +1,1 @@
-Die Karte springt nicht mehr von selbst in die Übersicht zurück, wenn du sie verschoben oder hineingezoomt hast. Sie passt sich nur noch an, wenn du eine andere Verbindung oder ein neues Ziel wählst.
+FlixBus, FlixTrain und andere Fernbusse brauchen ein eigenes Ticket und erscheinen deshalb nicht mehr in Verbindungen und Abfahrten. Wer sie sehen will, schaltet sie im Profil unter „Fernbusse/FlixBus (eigenes Ticket)“ wieder ein.
