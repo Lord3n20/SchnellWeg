@@ -850,3 +850,10 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
 - Studentenverbindungen (D-50): Liste aus Couleurbummel v1.0.0alpha (`…with-addresses_unchecked.csv`), ohne
   Regionsfilter für DE/AT/CH, da die Karte seit D-59 über die alte Region hinausreicht. Anschriften wie bisher über
   den eigenen Server, sonst einmalig Nominatim (mit Ländercode).
+
+## D-61 Fußwege fangen nur in der Nähe (17.12.)
+- Fuß-/Radwege ohne eigenen Fangradius fragen Valhalla mit `search_cutoff` 300 m statt Valhallas Standard (35 km).
+  Anlass: Umstieg Gummersbach-Dieringhausen → Dieringhausen Bf (50 m). Die Tiles haben dort keine nahen Fußwege,
+  Valhalla fing beide Halte an derselben Kante 600 m nordwestlich und lieferte eine Form aus einem Punkt; die App
+  zeichnete die Fußlinie vom Halt dorthin. Jetzt meldet Valhalla keinen Weg, die Form bleibt leer, die App zeichnet
+  gerade (Zeit wie bisher als Luftlinien-Schätzung). Auto behält 2 km (autoFangM).

@@ -78,7 +78,11 @@ func (v *Valhalla) Route(ctx context.Context, aLat, aLon, bLat, bLon float64, ks
 }
 
 func (v *Valhalla) route(ctx context.Context, aLat, aLon, bLat, bLon float64, k Kosten, zeit time.Duration) (WalkRoute, error) {
-	req := vhRouteReq{Locations: []routeLoc{{aLat, aLon, k.FangM}, {bLat, bLon, k.FangM}}, Costing: k.Costing, CostingOptions: k.Opts,
+	fang := k.FangM
+	if fang == 0 {
+		fang = fussFangM
+	}
+	req := vhRouteReq{Locations: []routeLoc{{aLat, aLon, fang}, {bLat, bLon, fang}}, Costing: k.Costing, CostingOptions: k.Opts,
 		DirectionsType: "none", ExcludePolygons: k.Polygone}
 	if k.Schritte {
 		req.DirectionsType = "" // „none“ auf oberster Ebene schaltet auch die Optionen ab
@@ -117,6 +121,11 @@ func (v *Valhalla) route(ctx context.Context, aLat, aLon, bLat, bLon float64, k 
 }
 
 type pt struct{ lat, lon float64 }
+
+// fussFangM: Fangradius für Wege ohne eigenen (Fuß/Rad). Mit Valhallas Standard (35 km) wurden Halte ohne nahe Fußwege
+// in den Tiles an einer fernen Kante gefangen: bei Dieringhausen Bf kam für einen Umstieg von 50 m eine Form aus einem
+// Punkt 600 m nordwestlich, die App zeichnete die Fußlinie dorthin. Ohne Weg bleibt die Form leer (App zeichnet gerade).
+const fussFangM = 300
 
 // shapes ergänzt die Fußabschnitte aller Verbindungen um ihre Wegform; gleiche Wege werden einmal geholt, alle
 // gleichzeitig. Ohne Valhalla oder bei Fehlern bleibt die Form leer (die App zeichnet dann gerade).
