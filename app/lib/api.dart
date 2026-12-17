@@ -28,7 +28,7 @@ class Abfahrt {
   final String line, headsign, tripId;
   final DateTime dep;
   final DateTime? depRt;
-  final bool canceled, fern, eigen; // eigen: eigenes Ticket des Anbieters (FlixBus …, D-63)
+  final bool canceled, fern, eigen; // eigen: eigenes Ticket des Anbieters (FlixBus …, D-62)
 
   Abfahrt.json(Map<String, dynamic> j)
       : line = j['line'] as String,
@@ -103,7 +103,7 @@ class Abschnitt {
   final DateTime ab, an;
   final DateTime? abRt, anRt;
   final String linie, ziel;
-  final bool fern, eigen, risiko, faelltAus, entfaellt; // eigen: eigenes Ticket (FlixBus …, D-63)
+  final bool fern, eigen, risiko, faelltAus, entfaellt; // eigen: eigenes Ticket (FlixBus …, D-62)
   final bool rad; // Fahrrad fährt mit → Fahrradticket nötig (D-21)
   final String wegArt; // womit man den Weg ohne Fahrt zurücklegt: fuss | rad | eigen (Anzeige, D-34)
   final String form; // Fußweg/Auto: Wegform (encoded polyline, Genauigkeit 6), "" = unbekannt
@@ -384,7 +384,7 @@ class Api {
           if (ab != null) 'time': ab.toUtc().toIso8601String(),
           if (ab != null && ankunft) 'ankunft': true, // ab ist dann die späteste Ankunft (D-27)
           if (fern) 'fern': true,
-          if (fernbus) 'fernbus': true, // FlixBus/FlixTrain/Fernbusse mit eigenem Ticket (D-63)
+          if (fernbus) 'fernbus': true, // FlixBus/FlixTrain/Fernbusse mit eigenem Ticket (D-62)
           'kmh': ?kmh,
           'art': ?art, // fuss | auto (D-32); sonst entscheidet meiden
           'meiden': ?meiden, // was die Route meiden soll (D-34)

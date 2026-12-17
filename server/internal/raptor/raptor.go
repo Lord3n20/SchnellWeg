@@ -66,7 +66,7 @@ type Router struct {
 	head              []int32 // Halt → jüngstes Label (Index + 1 in labels, 0 = keins)
 	labels            []label // nur gesetzte Labels: eine Anfrage erreicht im Mittel 5 % von Runden × Halte (D-41)
 	NoFern            bool    // Fernverkehrs-Routen auslassen (Ticketfilter)
-	NoEigen           bool    // Routen mit eigenem Ticket (FlixBus/FlixTrain/Fernbus) auslassen (D-63)
+	NoEigen           bool    // Routen mit eigenem Ticket (FlixBus/FlixTrain/Fernbus) auslassen (D-62)
 	NurBahn           bool    // nur Schiene (Fahrrad, D-21)
 	WalkScale         float64 // Umstiegs-Gehzeiten × Faktor (Gehtempo, D-12); 0 = unverändert, mindestens 60 s bleiben
 }

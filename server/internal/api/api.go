@@ -136,7 +136,7 @@ type routeReq struct {
 	To   point      `json:"to"`
 	Time *time.Time `json:"time"` // Abfahrt frühestens; fehlt sie, gilt jetzt
 	Fern bool       `json:"fern"` // Fernverkehr zulassen; sonst nur, was das Deutschlandsemesterticket abdeckt
-	// Fernbus: auch FlixBus/FlixTrain/Fernbusse mit eigenem Ticket (D-63); fehlt es, bleiben sie draußen
+	// Fernbus: auch FlixBus/FlixTrain/Fernbusse mit eigenem Ticket (D-62); fehlt es, bleiben sie draußen
 	Fernbus bool     `json:"fernbus"`
 	Debug   bool     `json:"debug"` // Zeiten der Valhalla-Aufrufe aufschlüsseln (nur Messung, keine Orte)
 	KMH     *float64 `json:"kmh"`   // Gehtempo (App-Einstellung, D-12); fehlt es, gilt BaseKMH; beim Auto Höchsttempo
@@ -210,7 +210,7 @@ type legOut struct {
 	Headsign string       `json:"headsign,omitempty"`
 	TripID   string       `json:"trip_id,omitempty"`
 	Fern     bool         `json:"fern,omitempty"`     // nicht im Deutschlandticket
-	Eigen    bool         `json:"eigen,omitempty"`    // eigenes Ticket des Anbieters (FlixBus …, D-63)
+	Eigen    bool         `json:"eigen,omitempty"`    // eigenes Ticket des Anbieters (FlixBus …, D-62)
 	Rad      bool         `json:"rad,omitempty"`      // Fahrrad fährt mit: Fahrradticket nötig (D-21; nicht beim Klapprad)
 	Risk     bool         `json:"risk,omitempty"`     // Anschluss an diese Fahrt laut Prognose gefährdet
 	Schritte []schrittOut `json:"schritte,omitempty"` // Weg von Tür zu Tür: Abbiegehinweise

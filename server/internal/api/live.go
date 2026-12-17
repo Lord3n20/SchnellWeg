@@ -148,7 +148,7 @@ type depReq struct {
 	Stops []string   `json:"stops"` // Halte-IDs wie in /v1/stops
 	Time  *time.Time `json:"time"`
 	N     int        `json:"n"` // Abfahrten je Halt, Standard 3
-	// Fernbus: auch Fahrten mit eigenem Ticket (FlixBus …, D-63); sonst ausgeblendet
+	// Fernbus: auch Fahrten mit eigenem Ticket (FlixBus …, D-62); sonst ausgeblendet
 	Fernbus bool `json:"fernbus"`
 }
 
@@ -158,7 +158,7 @@ type depOut struct {
 	Dep      time.Time `json:"dep"`
 	TripID   string    `json:"trip_id"`
 	Fern     bool      `json:"fern,omitempty"`
-	Eigen    bool      `json:"eigen,omitempty"` // eigenes Ticket (D-63)
+	Eigen    bool      `json:"eigen,omitempty"` // eigenes Ticket (D-62)
 	liveOut
 	delay int32 // zum Sortieren
 }
@@ -223,7 +223,7 @@ func (s *Server) departures(w http.ResponseWriter, r *http.Request) {
 }
 
 // stopDeps liefert die Abfahrten eines Halts im Zeitfenster um t0 (Fahrplan + Echtzeit, mit Nachlauf), sortiert
-// nach erwarteter Zeit. Fahrten mit eigenem Ticket (D-63) nur mit fernbus.
+// nach erwarteter Zeit. Fahrten mit eigenem Ticket (D-62) nur mit fernbus.
 func (p *Plan) stopDeps(snap *rt.Snapshot, si int32, base time.Time, t0 int32, fernbus bool) []depOut {
 	tt := p.TT
 	list := []depOut{} // auch ohne Abfahrt im Zeitfenster eine Liste, nie null
