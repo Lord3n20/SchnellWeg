@@ -858,6 +858,7 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   zeichnete die Fußlinie vom Halt dorthin. Jetzt meldet Valhalla keinen Weg, die Form bleibt leer, die App zeichnet
   gerade (Zeit wie bisher als Luftlinien-Schätzung). Auto behält 2 km (autoFangM).
 
+<<<<<<< HEAD
 ## D-62 Fernbusse/FlixBus nur auf Wunsch (17.12.)
 - Anlass: Die App bot Enzo eine FlixBus-Verbindung an; dafür braucht man ein eigenes Ticket (weder Deutschland- noch
   Verbundticket). FlixBus steht in de_nv (also in sr_gtfs) als Agentur „Flixbus“ mit `route_type` 3 und Linien wie
@@ -870,4 +871,17 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   sind Fernbusse ausgeblendet. Fahrten und Abfahrten tragen `eigen: true`; die App zeigt „· eigenes Ticket €“ bzw. „€“.
 - App: Profil-Schalter „Fernbusse/FlixBus (eigenes Ticket)“ (`fernbus` in tempo.json), standardmäßig aus; gilt für
   Verbindungen, Abfahrten und den Losgeh-Wecker. Neue App braucht routing-core mit D-62 (unbekanntes Feld → 400).
-- Status: umgesetzt (routing-core 0.1.63, App 0.2.26).
+- Status: umgesetzt (routing-core 0.1.64, App 0.2.26); Tag routing-core-v0.1.63 liegt versehentlich auf main ohne D-62 (Build abgebrochen).
+=======
+## D-62 Valhalla-Tiles fürs ganze Fahrplangebiet (17.12.)
+- Ursache der geraden Fußlinien im Oberbergischen (Gummersbach, Bergneustadt) und auch z. B. in Moers: das Regionspolygon
+  der Tiles (config/region.geojson v1, nur Aachen–Köln–Bonn bis 7,25° O / 51,12° N) war viel kleiner als das Fahrplangebiet
+  (`gtfs_box` 5,85–9,5° O, 50,3–52,55° N). Außerhalb gab es im Graph gar keine Wege; mit D-61 fängt Valhalla dort nichts
+  mehr, vorher fing es an der nächsten Kante am Rand (bei Dieringhausen 600 m daneben).
+- Region v2 = `gtfs_box` mit 0,05° Rand plus der bisherige Westteil (Süd-Limburg, Ostbelgien, Lüttich). `osm_sources` dazu:
+  ganz NRW statt der Regbez. Köln/Düsseldorf, dazu Niedersachsen, Hessen, NL Gelderland/Overijssel/Noord-Brabant (Rest wie
+  bisher). Damit gelten auch die Umstiegswege (footpaths, nur Halte in `gtfs_box`) überall auf echten Wegen.
+- Wird `gtfs_box` vergrößert, muss das Polygon mitwachsen (und `osm_sources` es abdecken).
+- Gerade Linie bleibt nur Notlösung, wenn Valhalla keinen Weg findet. Umstiege am selben Halt (gleiche Koordinaten, z. B.
+  die Gleise von Köln Hbf) haben keine Form.
+>>>>>>> origin/main
