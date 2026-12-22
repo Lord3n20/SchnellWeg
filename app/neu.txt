@@ -1,1 +1,1 @@
-Karte: Der Ausschnitt springt nach dem Verschieben nicht mehr zurück, graue Kacheln laden von selbst nach, beschädigte Kacheln werden neu geholt.
+Suche: Häufig gesuchte Ziele und Verbindungen erscheinen als Vorschläge (entfernbar), Favoriten mit Stern beim leeren Feld und beim Tippen.

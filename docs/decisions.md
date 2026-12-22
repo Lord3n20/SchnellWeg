@@ -887,3 +887,9 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
 - Wird `gtfs_box` vergrößert, muss das Polygon mitwachsen (und `osm_sources` es abdecken).
 - Gerade Linie bleibt nur Notlösung, wenn Valhalla keinen Weg findet. Umstiege am selben Halt (gleiche Koordinaten, z. B.
   die Gleise von Köln Hbf) haben keine Form.
+
+## D-65 Häufig gesucht: Vorschläge nur auf dem Handy (22.12.)
+Passende Favoriten stehen mit Stern bei den Vorschlägen (ohne Dubletten), beim Tippen nach Name oder Adresse.
+Die Zielsuche zeigt ohne Eingabe bis zu vier Ziele bzw. Verbindungen (mit festem Start), die mindestens zweimal über die
+Suche gewählt wurden; gewichtet nach Aktualität, Uhrzeit, Tagesart und Ausgangsort (auf ~100 m). Gespeichert nur in
+`suche_haeufig.json` auf dem Handy, höchstens 180 Tage, je Vorschlag entfernbar, kein Serverabgleich. Web-Panel: nicht.
