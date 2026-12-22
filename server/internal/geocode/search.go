@@ -334,7 +334,11 @@ func (ix *Index) SearchNear(q string, n int, lat, lon float64) []Hit {
 			qw[len(qw)-1] += w
 			continue
 		}
-		qw = append(qw, w)
+		a, b := splitNumber(w) // „templergraben55“
+		qw = append(qw, a)
+		if b != "" {
+			qw = append(qw, b)
+		}
 	}
 	if len(qw) == 0 || len(qw) > 8 {
 		return nil
@@ -347,18 +351,23 @@ func (ix *Index) SearchNear(q string, n int, lat, lon float64) []Hit {
 		return nil // ein einzelnes Zeichen passt auf fast alles
 	}
 	here := !math.IsNaN(lat) && !math.IsNaN(lon)
-	var hits []Hit
-	for _, p := range ix.parts {
-		// ganz DE, dann die eigene Zelle (~35 × 55 km), dann die 3 × 3 Zellen drumherum
-		c := p.candidates(qw, nil, 2000)
-		if here {
-			for d := int32(0); d <= 1; d++ {
-				if rs := p.near(lat, lon, d); rs != nil {
-					c = append(c, p.candidates(qw, rs, 3000)...)
-				}
+	hits := ix.find(qw, lat, lon)
+	// „bahnhof rothe erde“: Bahnhöfe heißen ohne das Wort
+	if rest := slices.DeleteFunc(slices.Clone(qw), func(w string) bool { return w == "bahnhof" || w == "bf" }); len(rest) > 0 && len(rest) < len(qw) {
+		for _, h := range ix.find(rest, lat, lon) {
+			if h.Kind == "poi" && (h.Detail == "station" || h.Detail == "halt") {
+				h.score += 3
+				hits = append(hits, h)
 			}
 		}
-		hits = append(hits, p.score(c, qw, lat, lon)...)
+	}
+	// „super c“ → „SuperC“
+	if k := len(qw) - 1; k > 0 && len(qw[k]) == 1 && !isNum(qw[k]) && !isNum(qw[k-1]) {
+		joined := append(slices.Clone(qw[:k-1]), qw[k-1]+qw[k])
+		for _, h := range ix.find(joined, lat, lon) {
+			h.score += 3
+			hits = append(hits, h)
+		}
 	}
 	sort.SliceStable(hits, func(a, b int) bool {
 		if hits[a].score != hits[b].score {
@@ -379,7 +388,16 @@ func (ix *Index) SearchNear(q string, n int, lat, lon float64) []Hit {
 	out := hits[:0]
 	for _, h := range hits {
 		dup := false
-		for _, o := range out {
+		for i, o := range out {
+			// Adresse einmal mit und einmal ohne Ort: die mit Ort behalten
+			if o.Kind == "adresse" && h.Kind == "adresse" && o.Name == h.Name && (o.Detail == "" || h.Detail == "") &&
+				distKm(o.Lat, o.Lon, h.Lat, h.Lon) < 0.25 {
+				if o.Detail == "" {
+					out[i].Detail = h.Detail
+				}
+				dup = true
+				break
+			}
 			if o.Name == h.Name && (o.Detail == h.Detail && math.Abs(o.Lat-h.Lat) < 0.002 && math.Abs(o.Lon-h.Lon) < 0.003 ||
 				o.Kind == "poi" && h.Kind == "poi" && distKm(o.Lat, o.Lon, h.Lat, h.Lon) < 0.25) {
 				dup = true
@@ -394,6 +412,34 @@ func (ix *Index) SearchNear(q string, n int, lat, lon float64) []Hit {
 		}
 	}
 	return out
+}
+
+// find sammelt und bewertet die Treffer aller Teile (unsortiert).
+func (ix *Index) find(qw []string, lat, lon float64) []Hit {
+	here := !math.IsNaN(lat) && !math.IsNaN(lon)
+	var hits []Hit
+	for _, p := range ix.parts {
+		// ganz DE, dann die eigene Zelle (~35 × 55 km), dann die 3 × 3 Zellen drumherum
+		c := p.candidates(qw, nil, 2000)
+		if here {
+			for d := int32(0); d <= 1; d++ {
+				if rs := p.near(lat, lon, d); rs != nil {
+					c = append(c, p.candidates(qw, rs, 3000)...)
+				}
+			}
+		}
+		hits = append(hits, p.score(c, qw, lat, lon)...)
+	}
+	return hits
+}
+
+// splitNumber trennt eine ohne Leerzeichen angehängte Hausnummer ab (ab vier Buchstaben davor: „a4“ bleibt).
+func splitNumber(w string) (string, string) {
+	i := strings.IndexAny(w, "0123456789")
+	if i < 4 {
+		return w, ""
+	}
+	return w[:i], w[i:]
 }
 
 // distRank fasst Entfernungen grob zusammen (0–1, 1–3, 3–7 … km), damit „Weg 2“ vor „Weg 10“ bleibt.
@@ -466,7 +512,8 @@ func (p *part) score(cand []uint32, qw []string, lat, lon float64) []Hit {
 			}
 			for _, a := range alts[i] {
 				for k, x := range cmp {
-					if !strings.HasPrefix(x, a.w) {
+					// Gebäudenummer „[1360]“ ist keine Hausnummer 1
+					if !strings.HasPrefix(x, a.w) || e.Kind == "gebaeude" && isNum(a.w) && len(a.w) < 3 && x != a.w {
 						continue
 					}
 					if k < nw {
