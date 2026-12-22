@@ -10,13 +10,12 @@ const _kanal = MethodChannel('schnellweg/aussteigen');
 
 Future<bool> erinnerungLaeuft() async => await _kanal.invokeMethod<bool>('laeuft') ?? false;
 
-/// Startet die Erinnerung für alle Fahrten von [v]; false, wenn Halte ohne Koordinaten sind oder die
-/// Standort-Erlaubnis fehlt.
-Future<bool> erinnerungStarten(Verbindung v, Map<String, Halt> halte) async {
+/// Fahrten für den Dienst; null, wenn Halte ohne Koordinaten sind.
+List<Map<String, Object>>? _fahrten(Verbindung v, Map<String, Halt> halte) {
   final fahrten = <Map<String, Object>>[];
   for (final a in v.abschnitte.where((a) => a.fahrt)) {
     final hs = [for (final id in a.halte) halte[id]];
-    if (hs.length < 2 || hs.contains(null)) return false;
+    if (hs.length < 2 || hs.contains(null)) return null;
     fahrten.add({
       'linie': a.linie,
       'richtung': zielName(a.ziel),
@@ -24,12 +23,32 @@ Future<bool> erinnerungStarten(Verbindung v, Map<String, Halt> halte) async {
       'ankunft': (a.anRt ?? a.an).millisecondsSinceEpoch,
     });
   }
-  if (fahrten.isEmpty) return false;
+  return fahrten.isEmpty ? null : fahrten;
+}
+
+/// Startet die Erinnerung für alle Fahrten von [v]; false, wenn Halte ohne Koordinaten sind oder die
+/// Standort-Erlaubnis fehlt.
+Future<bool> erinnerungStarten(Verbindung v, Map<String, Halt> halte) async {
+  final fahrten = _fahrten(v, halte);
+  if (fahrten == null) return false;
   try {
     await _kanal.invokeMethod<void>('starten', {'fahrten': fahrten});
     return true;
   } on PlatformException {
     return false;
+  }
+}
+
+/// Neue Echtzeit an eine laufende Erinnerung geben (ohne eine zu starten).
+Future<void> erinnerungZeiten(Verbindung v, Map<String, Halt> halte) async {
+  final fahrten = _fahrten(v, halte);
+  if (fahrten == null) return;
+  try {
+    await _kanal.invokeMethod<void>('zeiten', {'fahrten': fahrten});
+  } on PlatformException {
+    // Erinnerung behält die alten Zeiten
+  } on MissingPluginException {
+    // iOS und Tests haben den Dienst nicht
   }
 }
 
@@ -54,6 +73,12 @@ class _ErinnerungKnopfState extends State<ErinnerungKnopf> {
     erinnerungLaeuft().then((an) {
       if (mounted) setState(() => _an = an);
     });
+  }
+
+  @override
+  void didUpdateWidget(ErinnerungKnopf alt) {
+    super.didUpdateWidget(alt);
+    if (_an && !identical(alt.v, widget.v)) erinnerungZeiten(widget.v, widget.halte);
   }
 
   Future<void> _umschalten() async {

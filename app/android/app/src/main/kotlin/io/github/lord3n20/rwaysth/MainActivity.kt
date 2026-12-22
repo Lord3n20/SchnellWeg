@@ -17,6 +17,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import android.location.LocationListener
 import android.view.WindowManager
 import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 // Standort über den LocationManager des Systems (keine Play-Dienste, siehe lib/standort.dart).
@@ -87,15 +88,11 @@ class MainActivity : FlutterActivity() {
                 "starten" -> {
                     if (!erlaubt()) return@setMethodCallHandler result.error("erlaubnis", null, null)
                     meldungenErbitten()
-                    val fahrten = call.argument<List<Map<String, Any>>>("fahrten")!!.map { f ->
-                        @Suppress("UNCHECKED_CAST")
-                        AusstiegDienst.Fahrt(f["linie"] as String, f["richtung"] as String,
-                            (f["halte"] as List<Map<String, Any>>).map {
-                                AusstiegDienst.Halt(it["name"] as String, it["lat"] as Double, it["lon"] as Double)
-                            },
-                            (f["ankunft"] as Number).toLong())
-                    }
-                    AusstiegDienst.starten(this, fahrten)
+                    AusstiegDienst.starten(this, fahrten(call))
+                    result.success(null)
+                }
+                "zeiten" -> {
+                    AusstiegDienst.zeiten(fahrten(call))
                     result.success(null)
                 }
                 "beenden" -> result.success(AusstiegDienst.beenden(this))
@@ -261,5 +258,14 @@ class MainActivity : FlutterActivity() {
     companion object {
         const val ANFRAGE = 7
         const val KURZBEFEHL = "io.github.lord3n20.schnellweg.KURZBEFEHL"
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun fahrten(call: MethodCall) = call.argument<List<Map<String, Any>>>("fahrten")!!.map { f ->
+        AusstiegDienst.Fahrt(f["linie"] as String, f["richtung"] as String,
+            (f["halte"] as List<Map<String, Any>>).map {
+                AusstiegDienst.Halt(it["name"] as String, it["lat"] as Double, it["lon"] as Double)
+            },
+            (f["ankunft"] as Number).toLong())
     }
 }

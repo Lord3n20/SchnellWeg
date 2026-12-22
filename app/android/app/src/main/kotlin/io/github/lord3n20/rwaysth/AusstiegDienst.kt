@@ -24,7 +24,7 @@ import android.os.VibratorManager
 // gespeichert oder verschickt.
 class AusstiegDienst : Service() {
     class Halt(val name: String, val lat: Double, val lon: Double)
-    class Fahrt(val linie: String, val richtung: String, val halte: List<Halt>, val ankunft: Long)
+    class Fahrt(val linie: String, val richtung: String, val halte: List<Halt>, @Volatile var ankunft: Long)
 
     private var fahrten = listOf<Fahrt>()
     private var k = 0 // aktuelle Fahrt
@@ -177,6 +177,12 @@ class AusstiegDienst : Service() {
         fun starten(c: Context, f: List<Fahrt>) {
             laufend = f
             c.startForegroundService(Intent(c, AusstiegDienst::class.java))
+        }
+
+        /** Neue Echtzeit für die laufende Erinnerung: nur die Ankunft, gezählte Halte bleiben. */
+        fun zeiten(neu: List<Fahrt>) = laufend?.forEach { f ->
+            neu.firstOrNull { it.linie == f.linie && it.halte.last().name == f.halte.last().name }
+                ?.let { f.ankunft = it.ankunft }
         }
 
         fun beenden(c: Context) = c.stopService(Intent(c, AusstiegDienst::class.java))

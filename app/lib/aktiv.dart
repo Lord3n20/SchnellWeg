@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'api.dart';
+import 'aussteigen.dart';
 import 'details.dart';
 import 'namen.dart';
 import 'reise.dart';
@@ -165,7 +166,10 @@ class _ReiseKarteState extends State<ReiseKarte> with WidgetsBindingObserver {
     _laeuft = true;
     try {
       final neu = await auffrischen(r, api, DateTime.now());
-      if (!identical(neu, r) && identical(Reise.aktuell.value, r)) await neu.speichern();
+      if (!identical(neu, r) && identical(Reise.aktuell.value, r)) {
+        unawaited(erinnerungZeiten(neu.v, neu.halte));
+        await neu.speichern();
+      }
     } finally {
       _laeuft = false;
     }
