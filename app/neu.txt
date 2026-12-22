@@ -1,1 +1,1 @@
-Haltestellensuche verbessert: Umlaute und Umschrift (Köln/Koeln), „Hbf“ findet den Hauptbahnhof, Haltestellen in der Nähe stehen weiter oben.
+Mitfahren: Sitzt du in Bus oder Zug, zeigt die App nächste Halte, Umstiege und Ankunft. Von selbst bei der gewählten Route oder per „Ich sitze drin“.

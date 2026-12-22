@@ -102,7 +102,7 @@ class Abschnitt {
   final HaltRef? von, nach; // null = Start- bzw. Zielort
   final DateTime ab, an;
   final DateTime? abRt, anRt;
-  final String linie, ziel;
+  final String linie, ziel, tripId; // tripId: "" ohne Fahrt
   final bool fern, eigen, risiko, faelltAus, entfaellt; // eigen: eigenes Ticket (FlixBus …, D-62)
   final bool rad; // Fahrrad fährt mit → Fahrradticket nötig (D-21)
   final String wegArt; // womit man den Weg ohne Fahrt zurücklegt: fuss | rad | eigen (Anzeige, D-34)
@@ -121,6 +121,7 @@ class Abschnitt {
         anRt = _zeit(j['arr_rt']),
         linie = (j['line'] as String?) ?? '',
         ziel = (j['headsign'] as String?) ?? '',
+        tripId = (j['trip_id'] as String?) ?? '',
         fern = j['fern'] == true,
         eigen = j['eigen'] == true,
         rad = j['rad'] == true || ticket && j['mode'] == 'ride',
@@ -255,6 +256,40 @@ List<Halt> _halteLesen(Uint8List daten) {
 
 DateTime? _zeit(Object? v) => v == null ? null : DateTime.parse(v as String).toLocal();
 
+/// Halt einer laufenden Fahrt (D-64) mit Plan- und Echtzeit.
+class MitHalt {
+  final String id, name;
+  final DateTime an, ab;
+  final DateTime? anRt, abRt;
+  final bool entfaellt;
+  MitHalt.json(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        name = j['name'] as String,
+        an = _zeit(j['an'])!,
+        ab = _zeit(j['ab'])!,
+        anRt = _zeit(j['an_rt']),
+        abRt = _zeit(j['ab_rt']),
+        entfaellt = j['entfaellt'] == true;
+  DateTime get ankunft => anRt ?? an;
+}
+
+/// Fahrt, in der man (vermutlich) sitzt; [naechster] = Index in [halte].
+class MitFahrt {
+  final String tripId, linie, ziel;
+  final int versp, naechster;
+  final bool rt, faelltAus;
+  final List<MitHalt> halte;
+  MitFahrt.json(Map<String, dynamic> j)
+      : tripId = j['trip_id'] as String,
+        linie = j['linie'] as String,
+        ziel = j['ziel'] as String,
+        versp = j['versp'] as int,
+        naechster = j['naechster'] as int,
+        rt = j['rt'] == true,
+        faelltAus = j['faellt_aus'] == true,
+        halte = [for (final h in (j['halte'] as List).cast<Map<String, dynamic>>()) MitHalt.json(h)];
+}
+
 class Api {
   final Zugang zugang;
   final HttpClient _http;
@@ -299,6 +334,17 @@ class Api {
   Future<List<Map<String, dynamic>>> fahrten(List<List<double>> punkte) async {
     final (_, _, daten) = await _anfrage('POST', '/v1/fahrten', body: {'punkte': punkte}, zeit: const Duration(seconds: 30));
     return ((jsonDecode(utf8.decode(daten)) as Map)['fahrten'] as List? ?? const []).cast<Map<String, dynamic>>();
+  }
+
+  /// Laufende Fahrt aus einer kurzen GPS-Spur ([spur]) oder eine bekannte Fahrt auffrischen ([tripId]); D-64.
+  Future<List<MitFahrt>> mitfahrt({List<Map<String, double>>? spur, bool manuell = false, List<String>? trips, String? tripId}) async {
+    final (_, _, daten) = await _anfrage('POST', '/v1/mitfahrt', body: {
+      if (spur != null) 'spur': spur,
+      if (manuell) 'manuell': true,
+      if (trips != null) 'trips': trips,
+      if (tripId != null) 'trip_id': tripId,
+    });
+    return [for (final f in ((jsonDecode(utf8.decode(daten)) as Map)['fahrten'] as List).cast<Map<String, dynamic>>()) MitFahrt.json(f)];
   }
 
   /// Alle Halte; null, wenn sich seit [etag] nichts geändert hat.
