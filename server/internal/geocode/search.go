@@ -55,6 +55,51 @@ const (
 
 func isNum(w string) bool { return w != "" && w[0] >= '0' && w[0] <= '9' }
 
+// variant ist eine Schreibweise eines Suchworts; malus zieht Punkte für die unschärfere ab.
+type variant struct {
+	w     string
+	malus int
+}
+
+// variants: „hbf“ und „hauptbahnhof“ sind dasselbe (auch beim Tippen ab „hauptb“), Umschrift „koeln“ findet
+// „Köln“. Nur auf der Anfrageseite, der Index bleibt. Nie ist eine Variante Anfang einer anderen (sonst doppelte
+// Treffer in term).
+func variants(w string) []variant {
+	vs := []variant{{w, 0}}
+	add := func(x string, malus int) {
+		for _, v := range vs {
+			if strings.HasPrefix(x, v.w) || strings.HasPrefix(v.w, x) {
+				return
+			}
+		}
+		vs = append(vs, variant{x, malus})
+	}
+	switch {
+	case w == "hbf":
+		add("hauptbahnhof", 0)
+	case len(w) >= 6 && strings.HasPrefix("hauptbahnhof", w):
+		add("hbf", 0)
+	}
+	if u := umschrift.Replace(w); u != w {
+		add(u, 1)
+	}
+	return vs
+}
+
+var umschrift = strings.NewReplacer("ae", "a", "oe", "o", "ue", "u")
+
+// terms sind die Wörter des Index zu allen Schreibweisen eines Suchworts.
+func (p *part) terms(w string) (ids []int, total int, ok bool) {
+	for _, v := range variants(w) {
+		i, t, k := p.term(v.w)
+		if !k {
+			return nil, 0, false
+		}
+		ids, total = append(ids, i...), total+t
+	}
+	return ids, total, true
+}
+
 // term sind die Wörter des Index mit dem Suchwort als Anfang (beim Tippen: „5“ findet auch 50).
 func (p *part) term(w string) (ids []int, total int, ok bool) {
 	lo := sort.Search(len(p.wordOff)-1, func(i int) bool { return p.word(i) >= w })
@@ -198,7 +243,7 @@ func (p *part) candidates(qw []string, rs [][2]uint32, limit int) []uint32 {
 		if len(w) < 2 && !isNum(w) {
 			continue // ein Buchstabe: nur prüfen
 		}
-		ids, total, ok := p.term(w)
+		ids, total, ok := p.terms(w)
 		if !ok {
 			continue
 		}
@@ -395,6 +440,10 @@ func (p *part) score(cand []uint32, qw []string, lat, lon float64) []Hit {
 	var hits []Hit
 	seen := make(map[uint32]bool, len(cand))
 	digit := hasDigit(qw)
+	alts := make([][]variant, len(qw))
+	for i, w := range qw {
+		alts[i] = variants(w)
+	}
 	here := !math.IsNaN(lat) && !math.IsNaN(lon)
 	for _, v := range cand {
 		id := v >> 1
@@ -407,27 +456,28 @@ func (p *part) score(cand []uint32, qw []string, lat, lon float64) []Hit {
 		nw := len(words(norm))
 		ew := words(norm + " " + Normalize(e.Detail))
 		score, ok, inName := 0, true, false
-		for _, w := range qw {
+		for i, w := range qw {
 			m := 0
 			cmp := ew
 			if len(w) < 4 && isNum(w) {
 				cmp = ew[:nw] // Hausnummer nur im Namen, nicht in der Postleitzahl suchen
 			}
-			for k, x := range cmp {
-				if k < nw && strings.HasPrefix(x, w) {
-					inName = true
-				}
-				switch {
-				case x == w:
-					m = max(m, 3)
-					if k == 0 {
-						m = 4
+			for _, a := range alts[i] {
+				for k, x := range cmp {
+					if !strings.HasPrefix(x, a.w) {
+						continue
 					}
-				case strings.HasPrefix(x, w):
-					m = max(m, 1)
-					if k == 0 {
-						m = max(m, 2)
+					if k < nw {
+						inName = true
 					}
+					s := 1
+					if x == a.w {
+						s = 3
+					}
+					if k == 0 {
+						s++
+					}
+					m = max(m, s-a.malus, 1)
 				}
 			}
 			if m == 0 {
@@ -454,6 +504,9 @@ func (p *part) score(cand []uint32, qw []string, lat, lon float64) []Hit {
 				score -= 2
 			} else {
 				score++
+			}
+			if e.Detail == "station" || e.Detail == "halt" {
+				score += 2 // der Bahnhof selbst vor Läden und Parkplätzen, die so heißen
 			}
 		case "adresse":
 			if !digit {

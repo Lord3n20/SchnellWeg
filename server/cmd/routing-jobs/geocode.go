@@ -43,7 +43,7 @@ func jobGeocode(ctx context.Context, w *jobs.Watch) (string, error) {
 	if len(files) == 0 {
 		return "", errors.New("keine geocode_sources")
 	}
-	sig := "format=2;" + inputSig(files)
+	sig := "format=3;" + inputSig(files)
 	cur := jobs.Current(*dir, "geocode")
 	if !*force && !changed && cur != "" && jobs.ReadStamp(cur, "eingang") == sig {
 		return "Quellen unverändert", errSkip
