@@ -25,10 +25,22 @@ class Standort {
   static const _laufend = EventChannel('schnellweg/standort/laufend');
 
   /// GPS etwa jede Sekunde, solange abonniert (Messgang, Route auf der Startseite); [bildschirmAn] hält dabei das Display an. Fehler: „erlaubnis“ oder „aus“.
-  static Stream<Fix> laufend({bool bildschirmAn = true}) => _laufend.receiveBroadcastStream(bildschirmAn).map((e) {
-        final m = (e as Map).cast<String, double>();
-        return Fix(m['lat']!, m['lon']!, m['genau']!, m['zeit']!, m['tempo']!);
+  static Stream<Fix> laufend({bool bildschirmAn = true}) => Stream<Fix>.multi((c) {
+        // Alle Hörer teilen sich ein Abo: ein zweites auf demselben Kanal würde dem ersten die Werte nehmen.
+        // ponytail: [bildschirmAn] gilt vom ersten Hörer; zählt erst, wenn beide sich widersprechen und überlappen.
+        if (_hoerer++ == 0) _strom = _laufend.receiveBroadcastStream(bildschirmAn);
+        final abo = _strom!.listen((e) {
+          final m = (e as Map).cast<String, double>();
+          c.add(Fix(m['lat']!, m['lon']!, m['genau']!, m['zeit']!, m['tempo']!));
+        }, onError: c.addError);
+        c.onCancel = () {
+          _hoerer--;
+          return abo.cancel();
+        };
       });
+
+  static Stream<dynamic>? _strom;
+  static int _hoerer = 0;
 }
 
 /// Eine laufende GPS-Position: zeit in ms (Systemuhr ab Start), tempo in m/s aus dem Doppler (< 0 = keins).

@@ -1,1 +1,1 @@
-Suche: Häufig gesuchte Ziele und Verbindungen erscheinen als Vorschläge (entfernbar), Favoriten mit Stern beim leeren Feld und beim Tippen.
+Mitfahren: Sitzt du in Bus oder Zug, zeigt die App nächste Halte, Umstiege und Ankunft. Von selbst bei der gewählten Route oder per „Ich sitze drin“.
