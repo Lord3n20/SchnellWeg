@@ -1,26 +1,36 @@
 # Baut die iPhone-App als unsignierte .ipa (D-53): Ohne bezahlten Apple-Account signiert erst SideStore/AltStore (oder Sideloadly)
-# mit der kostenlosen Apple-ID des Nutzers. Bei PRs, die die App ändern, nur bauen; bei Tags „app-v<version>“ zusätzlich ein
+# mit der kostenlosen Apple-ID des Nutzers. Nach Merges auf main, die die App ändern, nur Startprobe im Simulator; bei Tags „app-v<version>“ zusätzlich ein
 # GitHub-Release mit SchnellWeg.ipa und quelle.json (die APK hängt app.yml an) (Quelle für SideStore/AltStore: zeigt Updates an). Flutter per git-Tag wie app.yml.
+# Bekommt ein Job keinen Runner („not acquired by Runner“, Abbruch nach 15 min, knappe macOS-Kapazität), ist nicht der Build
+# schuld: Lauf neu starten oder `gh workflow run ios.yml -f tag=app-v<version>` (holt das Release ohne neue Version nach).
 # Fehlt app/ios, erzeugt der Lauf es mit flutter create und legt es als Artefakt „ios-vorlage“ ab (so entstand app/ios).
 name: App-iOS
 
+# Bewusst ohne pull_request: iOS darf PRs, Merges und das Android-Release weder aufhalten noch rot machen.
 on:
   push:
     tags: ["app-v*"]
-  pull_request:
+    branches: [main]
     paths: ["app/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release zu vorhandenem Tag nachholen (app-v<version>)"
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   ipa:
-    runs-on: macos-15
+    if: github.ref != 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
     env:
       FLUTTER_VERSION: 3.47.8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - name: Flutter
         run: |
           git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
@@ -55,14 +65,16 @@ jobs:
           path: SchnellWeg.ipa
           retention-days: 30
 
-  # Startprobe bei PRs: App im iPhone-Simulator starten (Standort Aachen Hbf, erlaubt) und Bildschirmfotos ablegen.
+  # Startprobe auf main: App im iPhone-Simulator starten (Standort Aachen Hbf, erlaubt) und Bildschirmfotos ablegen.
   simulator:
-    if: github.event_name != 'push'
-    runs-on: macos-15
+    if: github.ref == 'refs/heads/main' && !inputs.tag
+    runs-on: macos-26
     env:
       FLUTTER_VERSION: 3.47.8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - name: Flutter
         run: |
           git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
@@ -91,7 +103,7 @@ jobs:
           retention-days: 7
 
   release:
-    if: startsWith(github.ref, 'refs/tags/app-v')
+    if: startsWith(github.ref, 'refs/tags/app-v') || startsWith(inputs.tag, 'app-v')
     needs: ipa
     runs-on: ubuntu-24.04
     permissions:
@@ -100,17 +112,20 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
       - name: Release
         run: |
           gh run download "$GITHUB_RUN_ID" -n schnellweg-ios -D .
           zeile=$(sed -n 's/^version: //p' app/pubspec.yaml)
           version=${zeile%+*} code=${zeile#*+}
-          basis="https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME"
+          basis="https://github.com/$GH_REPO/releases/download/$TAG"
           jq -n --arg v "$version" --arg c "$code" --arg h "$(cat app/neu.txt)" --arg url "$basis/SchnellWeg.ipa" \
             --argjson groesse "$(stat -c %s SchnellWeg.ipa)" --arg datum "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg icon "https://raw.githubusercontent.com/$GH_REPO/$GITHUB_REF_NAME/app/ios/Runner/Assets.xcassets/AppIcon.appiconset/icon-1024.png" \
+            --arg icon "https://raw.githubusercontent.com/$GH_REPO/$TAG/app/ios/Runner/Assets.xcassets/AppIcon.appiconset/icon-1024.png" \
             --arg standort "$(plutil -extract NSLocationWhenInUseUsageDescription raw app/ios/Runner/Info.plist 2>/dev/null || sed -n '/NSLocationWhenInUseUsageDescription/{n;s/.*<string>\(.*\)<\/string>.*/\1/p;}' app/ios/Runner/Info.plist)" \
             '{name: "SchnellWeg", identifier: "io.github.lord3n20.schnellweg.quelle", iconURL: $icon,
               apps: [{name: "SchnellWeg", bundleIdentifier: "io.github.lord3n20.schnellweg", developerName: "Lord3n20",
@@ -120,4 +135,4 @@ jobs:
                   size: $groesse, minOSVersion: "15.0"}],
                 appPermissions: {entitlements: [], privacy: {NSLocationWhenInUseUsageDescription: $standort}}}],
               news: []}' > quelle.json
-          scripts/github-release.sh SchnellWeg.ipa quelle.json
+          GITHUB_REF_NAME="$TAG" scripts/github-release.sh SchnellWeg.ipa quelle.json
