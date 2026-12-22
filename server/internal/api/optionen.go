@@ -133,7 +133,7 @@ func eilTempo(j raptor.Journey, dep int32, kmh float64) float64 {
 	if len(j.Legs) < 2 || j.Legs[0].Kind != raptor.Walk || j.Legs[1].Kind != raptor.Ride || abfahrt(j) >= dep {
 		return 0
 	}
-	weg, frei := j.Legs[0].Arr-j.Legs[0].Dep, j.Legs[1].Dep-dep
+	weg, frei := j.Legs[0].Arr-j.Legs[0].Dep, j.Legs[1].Dep+j.Legs[1].Late-dep
 	if frei <= 0 || float64(weg) > knappFaktor*float64(frei) {
 		return 0
 	}
