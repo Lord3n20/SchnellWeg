@@ -117,11 +117,19 @@ class _UmstiegWarnungState extends State<UmstiegWarnung> {
   }
 }
 
+typedef Vorlader = Future<void> Function(Api api, List<List<(double, double)>> wege, int s);
+
+Future<void> kachelnVorladen(Api api, List<List<(double, double)>> wege, int s) {
+  Kacheln.instanz.start(api);
+  return Kacheln.instanz.vorladen(wege, s);
+}
+
 class ReiseKarte extends StatefulWidget {
   final Api? api;
   final HalteHolen halteHolen;
   final LatLng? Function() standort;
-  const ReiseKarte({super.key, required this.api, required this.halteHolen, required this.standort});
+  final Vorlader vorladen;
+  const ReiseKarte({super.key, required this.api, required this.halteHolen, required this.standort, this.vorladen = kachelnVorladen});
 
   @override
   State<ReiseKarte> createState() => _ReiseKarteState();
@@ -173,8 +181,8 @@ class _ReiseKarteState extends State<ReiseKarte> with WidgetsBindingObserver {
     final route = '${r.ziel.lat},${r.ziel.lon} ${r.v.ab} ${r.v.an}';
     if (route == _vorgeladen) return;
     _vorgeladen = route;
-    Kacheln.instanz.start(api);
-    unawaited(Kacheln.instanz.vorladen(
+    unawaited(widget.vorladen(
+      api,
       [for (final s in _stand(r).strecken) [for (final p in s.punkte) (p.latitude, p.longitude)]],
       MediaQuery.devicePixelRatioOf(context) >= 1.5 ? 2 : 1,
     ));

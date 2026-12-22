@@ -123,7 +123,7 @@ void main() {
     await w.runAsync(() async {
       await Reise(verbindung(), ziel, halte, jetzt).speichern();
       await w.pumpWidget(MaterialApp(
-          home: Scaffold(body: ReiseKarte(api: api, halteHolen: (_) async => halte, standort: () => null))));
+          home: Scaffold(body: ReiseKarte(api: api, halteHolen: (_) async => halte, standort: () => null, vorladen: (_, _, _) async {}))));
       await Future<void>.delayed(const Duration(milliseconds: 300));
     });
     await w.pump();
