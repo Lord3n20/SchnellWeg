@@ -36,3 +36,19 @@ String? bahnsteig(String roh) {
   final m = _steig.firstMatch(_grund(roh));
   return m == null ? null : (m.group(1) ?? m.group(2));
 }
+
+const _faltung = {'ä': 'a', 'ö': 'o', 'ü': 'u', 'à': 'a', 'á': 'a', 'â': 'a', 'è': 'e', 'é': 'e', 'ê': 'e',
+  'ë': 'e', 'î': 'i', 'ï': 'i', 'ò': 'o', 'ó': 'o', 'ô': 'o', 'ù': 'u', 'ú': 'u', 'û': 'u', 'ß': 'ss'};
+final _nichtAscii = RegExp(r'[^\x00-\x7f]');
+final _zeichen = RegExp(r'[\s.,;/()\-]+');
+final _umschrift = RegExp(r'([aou])e');
+
+/// Vergleichsform für die Suche: klein, ohne Umlaute und Satzzeichen, „ae/oe/ue“ wie „ä/ö/ü“, „hauptbahnhof“ wie
+/// „hbf“. Gilt für Namen und Eingabe gleich. SQLite kann das nicht selbst (LIKE kennt Groß/klein nur bei ASCII).
+String suchForm(String s) => s
+    .toLowerCase()
+    .replaceAllMapped(_nichtAscii, (m) => _faltung[m[0]] ?? m[0]!)
+    .replaceAllMapped(_umschrift, (m) => m[1]!)
+    .replaceAll(_zeichen, ' ')
+    .trim()
+    .replaceAll('hauptbahnhof', 'hbf');

@@ -78,8 +78,8 @@ class _ZielSucheState extends State<ZielSuche> {
       _korps = [for (final k in Korporationen.instanz.suchen(q)) k.ort];
     });
     // Alle drei gleichzeitig: die Server-Suche wartet nicht mehr auf die SQLite
-    widget.db.suchen(q).then((halte) {
-      if (nr == _nr && mounted) setState(() => _halte = _zusammenfassen(halte));
+    widget.db.suchen(q, lat: _nahe?.latitude, lon: _nahe?.longitude).then((halte) {
+      if (nr == _nr && mounted) setState(() => _halte = haltTreffer(halte));
     });
     rwthSuche(q).then((g) {
       if (nr == _nr && mounted) setState(() => _gebaeude = g);
@@ -96,19 +96,6 @@ class _ZielSucheState extends State<ZielSuche> {
     } finally {
       if (nr == _nr && mounted) setState(() => _laeuft = false);
     }
-  }
-
-  /// Bahnsteige gleichen Namens zu einem Treffer, Koordinate = Mittelpunkt (wie die Liste auf der Startseite).
-  static List<Ort> _zusammenfassen(List<Halt> halte) {
-    final gruppen = <String, List<Halt>>{};
-    for (final h in halte) {
-      gruppen.putIfAbsent(haltSchluessel(h.name), () => []).add(h);
-    }
-    return [
-      for (final g in gruppen.values.take(8))
-        Ort('halt', haltName(g.first.name), 'Haltestelle', g.map((h) => h.lat).reduce((a, b) => a + b) / g.length,
-            g.map((h) => h.lon).reduce((a, b) => a + b) / g.length)
-    ];
   }
 
   static IconData _icon(String art) => switch (art) {
@@ -200,4 +187,27 @@ class _ZielSucheState extends State<ZielSuche> {
       ),
     );
   }
+}
+
+/// Bahnsteige gleichen Namens zu einem Treffer, Koordinate = Mittelpunkt (wie die Liste auf der Startseite). Gleiche
+/// Namen weiter als 1 km auseinander sind verschiedene Orte. Reihenfolge wie [halte], höchstens [n] Treffer.
+List<Ort> haltTreffer(List<Halt> halte, {int n = 8}) {
+  final gruppen = <List<Halt>>[];
+  final jeName = <String, List<List<Halt>>>{};
+  for (final h in halte) {
+    final gleiche = jeName.putIfAbsent(haltSchluessel(h.name), () => []);
+    final i = gleiche.indexWhere((g) => entfernung(g.first.lat, g.first.lon, h.lat, h.lon) < 1000);
+    if (i >= 0) {
+      gleiche[i].add(h);
+    } else {
+      final g = [h];
+      gleiche.add(g);
+      gruppen.add(g);
+    }
+  }
+  return [
+    for (final g in gruppen.take(n))
+      Ort('halt', haltName(g.first.name), 'Haltestelle', g.map((h) => h.lat).reduce((a, b) => a + b) / g.length,
+          g.map((h) => h.lon).reduce((a, b) => a + b) / g.length)
+  ];
 }
