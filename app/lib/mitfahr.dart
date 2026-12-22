@@ -281,7 +281,7 @@ class _SeiteState extends State<MitfahrSeite> {
     _danach = i < 0 ? const [] : widget.route.sublist(i + 1);
     if (i >= 0) _zielId = widget.route[i].nachId;
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => _auffrischen());
-    _auffrischen();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _auffrischen()); // ModalRoute geht erst nach initState
   }
 
   @override
