@@ -20,7 +20,7 @@ func webAnfrage(s *Server, von, pfad string) *httptest.ResponseRecorder {
 func TestWebNurFuerIngress(t *testing.T) {
 	s := testServer(time.Now())
 	s.WebVon = []string{"172.30.32.2"}
-	for _, pfad := range []string{"/", "/web/app.js", "/web/einstellungen.json", "/web/vor-der-tuer.json"} {
+	for _, pfad := range []string{"/", "/web/app.js", "/web/haeufig.js", "/web/einstellungen.json", "/web/vor-der-tuer.json"} {
 		if w := webAnfrage(s, "172.30.33.9", pfad); w.Code != http.StatusNotFound {
 			t.Errorf("%s von fremder Adresse: %d, erwartet 404", pfad, w.Code)
 		}
@@ -84,6 +84,21 @@ func TestAnzeigeName(t *testing.T) {
 	for in, want := range map[string]string{"Aachen Elsa-Brändström-Straße lw": "Elsa-Brändström-Straße", "Rolandstraße sw": "Rolandstraße", "Bushof": "Bushof"} {
 		if got := anzeigeName(in); got != want {
 			t.Errorf("anzeigeName(%q) = %q", in, got)
+		}
+	}
+}
+
+// Jedes Skript der Startseite muss eingebettet sein und über Ingress kommen.
+func TestWebSkripte(t *testing.T) {
+	s := testServer(time.Now())
+	s.WebVon = []string{"172.30.32.2"}
+	seite := webAnfrage(s, "172.30.32.2", "/").Body.String()
+	for _, name := range []string{"web/haeufig.js", "web/app.js"} {
+		if !strings.Contains(seite, name) {
+			t.Errorf("%s fehlt in der Startseite", name)
+		}
+		if w := webAnfrage(s, "172.30.32.2", "/"+name); w.Code != http.StatusOK {
+			t.Errorf("%s: %d", name, w.Code)
 		}
 	}
 }

@@ -32,7 +32,11 @@ input:focus, select:focus { outline: 2px solid var(--ak); outline-offset: -1px; 
 #los { margin-left: auto; background: var(--ak); color: #fff; border: 0; border-radius: 8px; padding: 7px 14px; cursor: pointer; font-weight: 600; }
 .vorschlaege { position: absolute; left: 48px; right: 36px; top: 100%; margin: 2px 0 0; padding: 4px 0; list-style: none; z-index: 10;
   background: var(--fl); border: 1px solid var(--ln); border-radius: 8px; box-shadow: 0 6px 20px #0003; max-height: 320px; overflow-y: auto; }
-.vorschlaege li { padding: 6px 10px; cursor: pointer; }
+.vorschlaege li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; cursor: pointer; }
+.vorschlaege .text { flex: 1; min-width: 0; }
+.vorschlaege .zeichen { color: var(--mt); width: 1em; text-align: center; }
+.vorschlaege .stern { color: var(--wa); }
+.weg-damit { background: none; border: 0; color: var(--mt); cursor: pointer; padding: 2px 6px; font-size: 18px; line-height: 1; }
 .vorschlaege li:hover, .vorschlaege li.aktiv { background: var(--bg); }
 .vorschlaege small { display: block; color: var(--mt); }
 #inhalt { padding: 8px 12px 20px; }
