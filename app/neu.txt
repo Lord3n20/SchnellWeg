@@ -1,1 +1,1 @@
-Karte: Der Ausschnitt springt nach dem Verschieben nicht mehr zurück, graue Kacheln laden von selbst nach, beschädigte Kacheln werden neu geholt.
+Mitfahren: Sitzt du in Bus oder Zug, zeigt die App nächste Halte, Umstiege und Ankunft. Von selbst bei der gewählten Route oder per „Ich sitze drin“.

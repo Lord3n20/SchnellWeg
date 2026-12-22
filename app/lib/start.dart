@@ -27,6 +27,7 @@ import 'korporationen.dart';
 import 'lernen.dart';
 import 'losgehen.dart';
 import 'messung.dart';
+import 'mitfahr.dart';
 import 'namen.dart';
 import 'plattform.dart';
 import 'schnellzugriff.dart';
@@ -684,6 +685,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     final v = _verbindungen, ziel = _ziel;
     if (!mounted || v == null || ziel == null || _gewaehlt != i) return;
     _eigeneWahl = i != _standard(v); // die schnellste angetippt: weiter der schnellsten folgen
+    unawaited(Mitfahr.merken(v[i])); // für „Du fährst mit …“, auch nach einem Neustart (D-64)
     final stand = ValueNotifier(DetailStand(v[i], _halteDerVerbindung, _strecken, _pos == null ? null : LatLng(_pos!.lat, _pos!.lon)));
     _detail = stand;
     try {
@@ -1067,6 +1069,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
                         ]),
                       ),
               ),
+            if (_api case final api?) MitfahrLeiste(key: const ValueKey('mitfahr'), api: api),
           ]),
         ),
         if (_naechster case (final s, final m))

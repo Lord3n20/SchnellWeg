@@ -887,3 +887,11 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
 - Wird `gtfs_box` vergrößert, muss das Polygon mitwachsen (und `osm_sources` es abdecken).
 - Gerade Linie bleibt nur Notlösung, wenn Valhalla keinen Weg findet. Umstiege am selben Halt (gleiche Koordinaten, z. B.
   die Gleise von Köln Hbf) haben keine Form.
+
+## D-64 Mitfahren: In welcher Fahrt sitzt man? (22.12.)
+
+- `POST /v1/mitfahrt`: kurze GPS-Spur gegen die Haltefolgen und den Fahrplan (Richtung, Verspätung bis 60 min), Antwort bis
+  5 Fahrten mit allen Halten (Plan/Echtzeit). Ohne „Ich sitze drin“ nur bei Bewegung. Die Spur wird weder gespeichert noch
+  protokolliert, kein neuer externer Dienst.
+- App: Die gewählte Verbindung bleibt auf dem Gerät (`mitfahrt.json`). Läuft ein Abschnitt, nimmt die Startseite beim
+  Öffnen etwa 40 s GPS (Akku: kein Dauer-Tracking). Auffrischen danach nur per `trip_id`, ohne Standort, nur sichtbar.
