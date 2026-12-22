@@ -1,15 +1,16 @@
 # Baut die iPhone-App als unsignierte .ipa (D-53): Ohne bezahlten Apple-Account signiert erst SideStore/AltStore (oder Sideloadly)
-# mit der kostenlosen Apple-ID des Nutzers. Bei PRs, die die App ändern, nur bauen; bei Tags „app-v<version>“ zusätzlich ein
+# mit der kostenlosen Apple-ID des Nutzers. Nach Merges auf main, die die App ändern, nur Startprobe im Simulator; bei Tags „app-v<version>“ zusätzlich ein
 # GitHub-Release mit SchnellWeg.ipa und quelle.json (die APK hängt app.yml an) (Quelle für SideStore/AltStore: zeigt Updates an). Flutter per git-Tag wie app.yml.
 # Bekommt ein Job keinen Runner („not acquired by Runner“, Abbruch nach 15 min, knappe macOS-Kapazität), ist nicht der Build
 # schuld: Lauf neu starten oder `gh workflow run ios.yml -f tag=app-v<version>` (holt das Release ohne neue Version nach).
 # Fehlt app/ios, erzeugt der Lauf es mit flutter create und legt es als Artefakt „ios-vorlage“ ab (so entstand app/ios).
 name: App-iOS
 
+# Bewusst ohne pull_request: iOS darf PRs, Merges und das Android-Release weder aufhalten noch rot machen.
 on:
   push:
     tags: ["app-v*"]
-  pull_request:
+    branches: [main]
     paths: ["app/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
     inputs:
@@ -22,6 +23,7 @@ permissions:
 
 jobs:
   ipa:
+    if: github.ref != 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     env:
       FLUTTER_VERSION: 3.47.8
@@ -63,9 +65,9 @@ jobs:
           path: SchnellWeg.ipa
           retention-days: 30
 
-  # Startprobe bei PRs: App im iPhone-Simulator starten (Standort Aachen Hbf, erlaubt) und Bildschirmfotos ablegen.
+  # Startprobe auf main: App im iPhone-Simulator starten (Standort Aachen Hbf, erlaubt) und Bildschirmfotos ablegen.
   simulator:
-    if: github.event_name != 'push' && !inputs.tag
+    if: github.ref == 'refs/heads/main' && !inputs.tag
     runs-on: macos-26
     env:
       FLUTTER_VERSION: 3.47.8
