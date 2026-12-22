@@ -41,7 +41,7 @@ jobs:
           retention-days: 3
       - name: App
         working-directory: app
-        run: flutter build ios --release --no-codesign
+        run: ../scripts/wiederholen.sh flutter build ios --release --no-codesign
       - name: IPA
         working-directory: app/build/ios/iphoneos
         run: |
@@ -69,7 +69,7 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Bauen
         working-directory: app
-        run: flutter build ios --simulator --debug
+        run: ../scripts/wiederholen.sh flutter build ios --simulator --debug
       - name: Starten
         run: |
           geraet=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')

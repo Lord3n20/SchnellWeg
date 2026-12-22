@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import 'api.dart';
 import 'aussteigen.dart';
 import 'details.dart';
+import 'kacheln.dart';
 import 'losgehen.dart';
 import 'namen.dart';
 import 'plattform.dart';
@@ -134,6 +135,7 @@ class _ReiseKarteState extends State<ReiseKarte> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    Reise.aktuell.addListener(_vorladen);
     Reise.laden().then((_) => _auffrischen());
     Losgehen.instanz.laden(); // Vorlauf der Los-Meldung
     _takten();
@@ -157,8 +159,25 @@ class _ReiseKarteState extends State<ReiseKarte> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    Reise.aktuell.removeListener(_vorladen);
     _timer?.cancel();
     super.dispose();
+  }
+
+  String _vorgeladen = '';
+
+  /// Kartenkacheln der aktiven Route einmal je Route vorab holen.
+  void _vorladen() {
+    final r = Reise.aktuell.value, api = widget.api;
+    if (r == null || api == null || !mounted) return;
+    final route = '${r.ziel.lat},${r.ziel.lon} ${r.v.ab} ${r.v.an}';
+    if (route == _vorgeladen) return;
+    _vorgeladen = route;
+    Kacheln.instanz.start(api);
+    unawaited(Kacheln.instanz.vorladen(
+      [for (final s in _stand(r).strecken) [for (final p in s.punkte) (p.latitude, p.longitude)]],
+      MediaQuery.devicePixelRatioOf(context) >= 1.5 ? 2 : 1,
+    ));
   }
 
   Future<void> _auffrischen() async {

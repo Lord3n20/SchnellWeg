@@ -52,7 +52,9 @@ List<Strecke> streckenBauen(Verbindung v, Map<String, Halt> halte, LatLng start,
           zwischen: punkte.length > 2 ? punkte.sublist(1, punkte.length - 1) : const []));
     } else {
       final form = [for (final (lat, lon) in polyline(a.form)) LatLng(lat, lon)];
-      strecken.add(Strecke([von, ...form, nach], !a.auto, a.auto ? 'Auto' : ''));
+      // Losgelaufen oder gespeicherte Route: die Wegform beginnt am alten Start, kein Strich vom Standort dorthin zurück.
+      final weg = a.von == null && form.isNotEmpty && const Distance()(von, form.first) > 100;
+      strecken.add(Strecke([if (!weg) von, ...form, nach], !a.auto, a.auto ? 'Auto' : ''));
     }
   }
   return strecken;

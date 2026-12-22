@@ -1,1 +1,1 @@
-Neu: Offline-Reise, Warnung bei knappem Umstieg, Erinnerung zum Aussteigen, „Wann muss ich los?“, Ankunft teilen und ein Homescreen-Widget.
+Neu: Knopf „Route zeigen“ auf der Karte, kein Strich mehr zurück zum alten Start, und die Kartenkacheln der aktiven Route werden fürs Funkloch vorab geladen.
