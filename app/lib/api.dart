@@ -194,8 +194,12 @@ class Verbindung {
   final bool verkehrOk; // Verkehrslage war verfügbar
   final String umfahrung; // "" | stau | sperrung: Angebot statt der normalen Route (D-39)
 
-  Verbindung.json(Map<String, dynamic> j, {bool ticket = false, this.wegArt = 'fuss'})
-      : fahrten = j['trips'] as int,
+  final Map<String, dynamic> roh; // Antwort des Servers, für die gespeicherte Reise (reise.dart)
+  final bool ticket;
+
+  Verbindung.json(Map<String, dynamic> j, {this.ticket = false, this.wegArt = 'fuss'})
+      : roh = j,
+        fahrten = j['trips'] as int,
         ab = _zeit(j['dep'])!,
         an = _zeit(j['arr'])!,
         anRt = _zeit(j['arr_rt']),

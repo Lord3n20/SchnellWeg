@@ -1,1 +1,1 @@
-Mitfahren: Sitzt du in Bus oder Zug, zeigt die App nächste Halte, Umstiege und Ankunft. Von selbst bei der gewählten Route oder per „Ich sitze drin“.
+Neu: Offline-Reise, Warnung bei knappem Umstieg, Erinnerung zum Aussteigen, „Wann muss ich los?“, Ankunft teilen und ein Homescreen-Widget.

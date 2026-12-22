@@ -12,6 +12,7 @@ import 'api.dart';
 import 'aussteigen.dart';
 import 'halte_db.dart';
 import 'karte.dart';
+import 'losgehen.dart';
 import 'namen.dart';
 import 'plattform.dart';
 import 'schnellzugriff.dart';
@@ -26,14 +27,43 @@ class DetailStand {
   final Map<String, Halt> halte; // alle Halte der Verbindung aus der SQLite
   final List<Strecke> strecken;
   final LatLng? standort;
-  const DetailStand(this.v, this.halte, this.strecken, this.standort);
+  final Map<String, dynamic> zeiten; // wie Reise.zeiten: Zeiten je Halt, soweit bekannt
+  final DateTime? stand; // gesetzt bei der gespeicherten Reise: von wann die Zeiten sind
+  const DetailStand(this.v, this.halte, this.strecken, this.standort, {this.zeiten = const {}, this.stand});
+}
+
+/// Verbindung als Linien für die Karte: Halte aus der SQLite. Fußwege folgen der Wegform vom Server (sonst gerade),
+/// Fahrten verbinden ihre Halte der Reihe nach (Linienverlauf liefert keiner der Feeds).
+List<Strecke> streckenBauen(Verbindung v, Map<String, Halt> halte, LatLng start, LatLng ende) {
+  LatLng? punkt(HaltRef? h, LatLng sonst) {
+    if (h == null) return sonst;
+    final x = halte[h.id];
+    return x == null ? null : LatLng(x.lat, x.lon);
+  }
+
+  final strecken = <Strecke>[];
+  for (final a in v.abschnitte) {
+    final von = punkt(a.von, start), nach = punkt(a.nach, ende);
+    if (von == null || nach == null || von == nach) continue;
+    if (a.fahrt) {
+      final unterwegs = [for (final id in a.halte) ?halte[id]].map((h) => LatLng(h.lat, h.lon)).toList();
+      final punkte = unterwegs.length >= 2 ? unterwegs : [von, nach];
+      strecken.add(Strecke(punkte, false, a.linie,
+          zwischen: punkte.length > 2 ? punkte.sublist(1, punkte.length - 1) : const []));
+    } else {
+      final form = [for (final (lat, lon) in polyline(a.form)) LatLng(lat, lon)];
+      strecken.add(Strecke([von, ...form, nach], !a.auto, a.auto ? 'Auto' : ''));
+    }
+  }
+  return strecken;
 }
 
 class Details extends StatelessWidget {
   final ValueListenable<DetailStand> stand;
   final String zielName;
   final LatLng? ziel;
-  const Details({super.key, required this.stand, required this.zielName, required this.ziel});
+  final Widget Function(Verbindung)? warnung; // Umstiegs-Warnung (aktiv.dart)
+  const Details({super.key, required this.stand, required this.zielName, required this.ziel, this.warnung});
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<DetailStand>(
@@ -42,12 +72,13 @@ class Details extends StatelessWidget {
       );
 
   Widget _seite(BuildContext context, DetailStand s) {
-    final DetailStand(:v, :halte, :strecken, :standort) = s;
+    final DetailStand(:v, :halte, :strecken, :standort, :zeiten) = s;
     return UeberSperrbildschirm(child: Scaffold(
       appBar: AppBar(
         title: Text('${_uhr(v.ab)} – ${_uhr(v.ankunft)} · ${minuten(v.ankunft.difference(v.ab))} min'),
         actions: [
           IconButton(icon: const Icon(Icons.share), tooltip: 'Teilen', onPressed: () => teilen(verbindungText(v, zielName))),
+          if (!aufIos) LosgehKnopf(zielName: zielName),
           if (v.fahrten > 0 && !aufIos) ErinnerungKnopf(v: v, halte: halte),
         ],
         bottom: PreferredSize(
@@ -57,7 +88,7 @@ class Details extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                v.artText,
+                s.stand == null ? v.artText : '${v.artText} · Stand ${_uhr(s.stand!)}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -72,10 +103,11 @@ class Details extends StatelessWidget {
         Expanded(
           flex: 6,
           child: ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
+            if (warnung != null) warnung!(v),
             VerkehrListe(v),
             for (final (i, a) in v.abschnitte.indexed)
               if (a.fahrt)
-                _Fahrt(a, halte)
+                _Fahrt(a, halte, zeiten[a.tripId] as List?)
               else if (a.an.difference(a.ab).inSeconds >= 30 || a.form.isNotEmpty)
                 _Fuss(a, ziel: i == v.abschnitte.length - 1 ? zielName : null),
             for (final a in v.abschnitte)
@@ -138,7 +170,8 @@ class _Fuss extends StatelessWidget {
 class _Fahrt extends StatefulWidget {
   final Abschnitt a;
   final Map<String, Halt> halte;
-  const _Fahrt(this.a, this.halte);
+  final List? zeiten;
+  const _Fahrt(this.a, this.halte, this.zeiten);
 
   @override
   State<_Fahrt> createState() => _FahrtState();
@@ -152,7 +185,13 @@ class _FahrtState extends State<_Fahrt> {
     final a = widget.a, farbe = Theme.of(context).colorScheme, linie = linienFarbe(a.linie);
     // Halte zwischen Ein- und Ausstieg (Server liefert Einstieg … Ausstieg)
     final unterwegs = a.halte.length > 2 ? a.halte.sublist(1, a.halte.length - 1) : const <String>[];
-    final namen = [for (final id in unterwegs) haltName(widget.halte[id]?.name ?? '?')];
+    final um = <String, String>{
+      for (final h in (widget.zeiten ?? const []).cast<Map>())
+        h['id'] as String: _uhr(DateTime.parse((h['ab_rt'] ?? h['ab']) as String).toLocal())
+    };
+    final namen = [
+      for (final id in unterwegs) '${um[id] == null ? '' : '${um[id]}  '}${haltName(widget.halte[id]?.name ?? '?')}'
+    ];
     final anzahl = a.halte.length >= 2 ? a.halte.length - 1 : null; // Halte bis zum Ausstieg
     final vs = a.versp ?? 0;
     final vsAn = a.anRt == null ? 0 : (a.anRt!.difference(a.an).inSeconds / 60).round();

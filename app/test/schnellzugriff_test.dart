@@ -57,12 +57,12 @@ void main() {
 
     test('zeigt Ankunft, Dauer und die Fahrt', () {
       expect(verbindungText(v([fahrt({})]), 'Kino'),
-          'Ankunft 17:30 · Kino\nLos 17:05 · 25 min · direkt\n17:12 33: Ponttor → Elisenbrunnen, an 17:25');
+          'Komme um 17:30 in Kino mit der 33 an\nLos 17:05 · 25 min · direkt\n17:12 33: Ponttor → Elisenbrunnen, an 17:25');
     });
 
     test('nimmt die Echtzeit und nennt Ausfälle', () {
       final t = verbindungText(v([fahrt({'dep_rt': zeit(17, 15), 'arr_rt': zeit(17, 28), 'canceled': true})], anRt: zeit(17, 33)), 'Kino');
-      expect(t, startsWith('Ankunft 17:33 · Kino'));
+      expect(t, startsWith('Komme um 17:33 in Kino mit der 33 an'));
       expect(t, endsWith('17:15 33: Ponttor → Elisenbrunnen, an 17:28 (fällt aus)'));
     });
 

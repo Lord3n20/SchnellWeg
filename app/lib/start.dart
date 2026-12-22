@@ -11,6 +11,7 @@ import 'package:latlong2/latlong.dart';
 
 import 'abfahrten.dart';
 import 'abweichung.dart';
+import 'aktiv.dart';
 import 'aktualisieren.dart';
 import 'api.dart';
 import 'bummel.dart';
@@ -31,12 +32,14 @@ import 'messung.dart';
 import 'mitfahr.dart';
 import 'namen.dart';
 import 'plattform.dart';
+import 'reise.dart';
 import 'schnellzugriff.dart';
 import 'sperrbildschirm.dart';
 import 'standort.dart';
 import 'tempo.dart';
 import 'verkehr.dart';
 import 'zugang.dart';
+import 'widget_daten.dart';
 import 'ziel.dart';
 
 const _takt = Duration(seconds: 30);
@@ -138,7 +141,10 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
       if (!mounted) return;
       _kurzbefehleSetzen();
       Favoriten.instanz.addListener(_kurzbefehleSetzen);
+      Favoriten.instanz.addListener(_widgetsBald);
+      _widgetsBald();
     });
+    Reise.aktuell.addListener(_widgetsBald);
     Kurzbefehle.beiNeu(_kurzbefehlAbholen);
     Losgehen.instanz.laden();
     Korporationen.instanz.laden().then((_) {
@@ -150,6 +156,14 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     _routenTaktStarten();
     _starten();
     _aufzeichnungPruefen();
+  }
+
+  Timer? _widgetTimer;
+
+  // kurz warten: die Reise steht erst nach dem Melden auf der Platte
+  void _widgetsBald() {
+    _widgetTimer?.cancel();
+    _widgetTimer = Timer(const Duration(seconds: 2), widgetsAktualisieren);
   }
 
   void _kurzbefehleSetzen() => Kurzbefehle.setzen(Favoriten.instanz.liste.take(4).toList());
@@ -247,6 +261,9 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
   @override
   void dispose() {
     Favoriten.instanz.removeListener(_kurzbefehleSetzen);
+    Favoriten.instanz.removeListener(_widgetsBald);
+    Reise.aktuell.removeListener(_widgetsBald);
+    _widgetTimer?.cancel();
     Bummel.instanz.removeListener(_bummelGeaendert);
     seitenBeobachter.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
@@ -578,27 +595,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     final halte = await _db!.holen([
       for (final a in v[i].abschnitte) ...[?a.von?.id, ?a.nach?.id, ...a.halte]
     ]);
-    LatLng? punkt(HaltRef? h, LatLng sonst) {
-      if (h == null) return sonst;
-      final x = halte[h.id];
-      return x == null ? null : LatLng(x.lat, x.lon);
-    }
-
-    final start = LatLng(pos.lat, pos.lon), ende = LatLng(ziel.lat, ziel.lon);
-    final strecken = <Strecke>[];
-    for (final a in v[i].abschnitte) {
-      final von = punkt(a.von, start), nach = punkt(a.nach, ende);
-      if (von == null || nach == null || von == nach) continue;
-      if (a.fahrt) {
-        final unterwegs = [for (final id in a.halte) ?halte[id]].map((h) => LatLng(h.lat, h.lon)).toList();
-        final punkte = unterwegs.length >= 2 ? unterwegs : [von, nach];
-        strecken.add(Strecke(punkte, false, a.linie,
-            zwischen: punkte.length > 2 ? punkte.sublist(1, punkte.length - 1) : const []));
-      } else {
-        final form = [for (final (lat, lon) in polyline(a.form)) LatLng(lat, lon)];
-        strecken.add(Strecke([von, ...form, nach], !a.auto, a.auto ? 'Auto' : ''));
-      }
-    }
+    final strecken = streckenBauen(v[i], halte, LatLng(pos.lat, pos.lon), LatLng(ziel.lat, ziel.lon));
     if (!mounted || _ziel != ziel || _start != von) return;
     setState(() {
       _gewaehlt = i;
@@ -700,11 +697,17 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     if (!mounted || v == null || ziel == null || _gewaehlt != i) return;
     _eigeneWahl = i != _standard(v); // die schnellste angetippt: weiter der schnellsten folgen
     unawaited(Mitfahr.merken(v[i])); // für „Du fährst mit …“, auch nach einem Neustart (D-64)
+    unawaited(Reise(v[i], ziel, _halteDerVerbindung, DateTime.now()).speichern()); // offline und nach Neustart da
     final stand = ValueNotifier(DetailStand(v[i], _halteDerVerbindung, _strecken, _pos == null ? null : LatLng(_pos!.lat, _pos!.lon)));
     _detail = stand;
     try {
       await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => Details(stand: stand, zielName: ziel.name, ziel: LatLng(ziel.lat, ziel.lon)),
+        builder: (_) => Details(
+          stand: stand,
+          zielName: ziel.name,
+          ziel: LatLng(ziel.lat, ziel.lon),
+          warnung: (v) => UmstiegWarnung(v: v, ziel: ziel, api: _api, halteHolen: _db!.holen),
+        ),
       ));
     } finally {
       if (_detail == stand) _detail = null;
@@ -1082,6 +1085,12 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
                             ),
                         ]),
                       ),
+              ),
+            if (_db case final db?)
+              ReiseKarte(
+                api: _api,
+                halteHolen: db.holen,
+                standort: () => _pos == null ? null : LatLng(_pos!.lat, _pos!.lon),
               ),
             if (_api case final api?) MitfahrLeiste(key: const ValueKey('mitfahr'), api: api),
           ]),

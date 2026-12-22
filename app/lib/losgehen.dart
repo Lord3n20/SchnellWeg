@@ -11,7 +11,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'aktiv.dart' show auffrischen;
 import 'api.dart';
+import 'namen.dart';
+import 'reise.dart';
 import 'standort.dart';
 import 'tempo.dart';
 import 'zugang.dart';
@@ -28,6 +31,10 @@ Future<void> losgehNachrechnen() async {
     await Losgehen.instanz.nachrechnen();
   } catch (_) {
     // alter Wecker bleibt stehen
+  }
+  try {
+    await reiseNachrechnen();
+  } catch (_) {
   } finally {
     await _kanal.invokeMethod('fertig');
   }
@@ -197,6 +204,113 @@ class Losgehen extends ChangeNotifier {
 }
 
 String _uhr(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// Wann man für [v] los muss: die geplante Zeit, mit der Verspätung der ersten Fahrt verschoben.
+DateTime losZeit(Verbindung v) {
+  final erste = v.abschnitte.where((a) => a.fahrt).firstOrNull;
+  return erste?.abRt == null ? v.ab : v.ab.add(erste!.abRt!.difference(erste.ab));
+}
+
+/// „Los 9:32 · Linie 33 ab Ponttor 9:38 · an 9:55“.
+String losZeile(Verbindung v) {
+  final erste = v.abschnitte.where((a) => a.fahrt).firstOrNull;
+  return [
+    'Los ${_uhr(losZeit(v))}',
+    if (erste != null)
+      'Linie ${erste.linie} ab ${haltName(erste.von?.name ?? '')} ${_uhr(erste.abRt ?? erste.ab)}'
+          '${erste.faelltAus ? ' (fällt aus)' : ''}',
+    'an ${_uhr(v.ankunft)}',
+  ].join(' · ');
+}
+
+/// „Wann muss ich los?“ für die aktive Route ein- oder ausschalten. false = dafür ist es zu spät.
+Future<bool> reiseWeckerSetzen(bool an) async {
+  final r = Reise.aktuell.value;
+  if (r == null) return false;
+  final jetzt = DateTime.now();
+  DateTime? wann;
+  if (an) {
+    final los = losZeit(r.v);
+    if (!los.isAfter(jetzt)) return false;
+    wann = los.subtract(Duration(minutes: Losgehen.instanz.vorlauf));
+    if (wann.isBefore(jetzt)) wann = jetzt.add(const Duration(seconds: 2));
+  }
+  final neu = r.mitWecker(wann);
+  Reise.aktuell.value = neu; // vor dem Speichern: sonst übernimmt speichern() den alten Wecker
+  await neu.speichern();
+  if (wann == null) {
+    await Reise.weckerLoeschen();
+  } else {
+    await _reiseStellen(neu);
+  }
+  return true;
+}
+
+/// Nach neuen Echtzeiten: die noch ausstehende Meldung nachziehen. Ist sie schon gekommen, passiert nichts.
+Future<void> reiseWeckerNachstellen({bool hintergrund = false}) async {
+  final r = Reise.aktuell.value, jetzt = DateTime.now();
+  if (r?.wecker == null || !r!.wecker!.isAfter(jetzt)) return;
+  var wann = losZeit(r.v).subtract(Duration(minutes: Losgehen.instanz.vorlauf));
+  if (wann.isBefore(jetzt)) wann = jetzt.add(const Duration(seconds: 2));
+  var neu = r;
+  if (wann != r.wecker) {
+    neu = r.mitWecker(wann);
+    Reise.aktuell.value = neu;
+    await neu.speichern();
+  }
+  await _reiseStellen(neu, hintergrund: hintergrund);
+}
+
+Future<void> _reiseStellen(Reise r, {bool hintergrund = false}) async {
+  final wann = r.wecker!, los = losZeit(r.v), vorher = wann.subtract(_nachrechnenVorher);
+  final rest = (los.difference(wann).inSeconds / 60).ceil();
+  await _kanal.invokeMethod('stellenReise', {
+    'zeit': wann.millisecondsSinceEpoch,
+    'titel': rest <= 0 ? 'Jetzt los nach ${r.ziel.name}' : 'In $rest min los nach ${r.ziel.name}',
+    'text': losZeile(r.v),
+    if (!hintergrund && vorher.isAfter(DateTime.now().add(const Duration(minutes: 1))))
+      'nachrechnen': vorher.millisecondsSinceEpoch,
+  });
+}
+
+/// Im Hintergrund kurz vor der Meldung: Echtzeit der aktiven Route holen und den Wecker umstellen.
+Future<void> reiseNachrechnen() async {
+  await Losgehen.instanz.laden(); // Vorlauf
+  final r = await Reise.laden(), zugang = await Zugang.laden();
+  if (r?.wecker == null || zugang == null) return;
+  final neu = await auffrischen(r!, Api(zugang), DateTime.now());
+  if (!identical(neu, r)) await neu.speichern();
+  await reiseWeckerNachstellen(hintergrund: true);
+}
+
+/// Knopf in der Detailansicht der aktiven Route.
+class LosgehKnopf extends StatelessWidget {
+  final String zielName;
+  const LosgehKnopf({super.key, required this.zielName});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<Reise?>(
+        valueListenable: Reise.aktuell,
+        builder: (context, r, _) {
+          if (r == null || r.ziel.name != zielName) return const SizedBox.shrink();
+          final an = r.wecker != null;
+          return IconButton(
+            icon: Icon(an ? Icons.alarm_on : Icons.add_alarm),
+            tooltip: an ? 'Los-Meldung aus' : 'Wann muss ich los? Melden',
+            onPressed: () async {
+              final bote = ScaffoldMessenger.of(context);
+              final ok = await reiseWeckerSetzen(!an);
+              bote.showSnackBar(SnackBar(
+                  content: Text(!ok
+                      ? 'Zum Losgehen ist es schon Zeit'
+                      : an
+                          ? 'Los-Meldung aus'
+                          : 'Meldung um ${_uhr(Reise.aktuell.value!.wecker!)} · ${losZeile(r.v)}')));
+            },
+          );
+        },
+      );
+}
 
 /// „Los 9:32 · Linie 33 ab Ponttor 9:38 · an 9:55“ – für Startseite und Meldung.
 String losText(Losgehplan p) {

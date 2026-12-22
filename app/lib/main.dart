@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'darstellung.dart';
 import 'losgehen.dart' as losgehen;
 import 'start.dart';
+import 'widget_daten.dart';
+import 'widget_seite.dart' as widget_seite;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,6 +15,18 @@ Future<void> main() async {
 /// Hintergrund-Einstieg des Losgeh-Weckers (muss in der Hauptbibliothek liegen, damit die Engine ihn findet).
 @pragma('vm:entry-point')
 Future<void> losgehNachrechnen() => losgehen.losgehNachrechnen();
+
+/// Homescreen-Widgets im Hintergrund neu rechnen (SchnellWidget.kt).
+@pragma('vm:entry-point')
+Future<void> widgetNachrechnen() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await widgetsAktualisieren();
+  await widgetKanal.invokeMethod('fertig');
+}
+
+/// Einstellseite eines Widgets (WidgetEinstellen).
+@pragma('vm:entry-point')
+Future<void> widgetKonfig() => widget_seite.widgetKonfig();
 
 class SchnellWeg extends StatelessWidget {
   const SchnellWeg({super.key});

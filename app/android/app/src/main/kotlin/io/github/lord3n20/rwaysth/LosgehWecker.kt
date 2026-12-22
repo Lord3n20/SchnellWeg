@@ -26,6 +26,7 @@ import io.flutter.plugin.common.MethodChannel
 object LosgehWecker {
     private const val KANAL = "losgehen"
     private const val NR = 31
+    private const val NR_REISE = 32 // „Wann muss ich los?“ der aktiven Route: eigener Wecker und eigene Meldung
 
     /** Termine mit Ort, die in den nächsten [stunden] beginnen; ganztägige zählen nicht. */
     fun termine(c: Context, stunden: Int): List<Map<String, Any>> {
@@ -49,33 +50,36 @@ object LosgehWecker {
 
     /** Wecker auf [zeit] (ms) stellen; ersetzt einen vorherigen. Exakt, wenn das System es erlaubt, sonst ungefähr.
      *  [nachrechnen] (ms) stellt zusätzlich den Nachrechner, null löscht ihn. */
-    fun stellen(c: Context, zeit: Long, titel: String, text: String, nachrechnen: Long?) {
+    fun stellen(c: Context, zeit: Long, titel: String, text: String, nachrechnen: Long?, reise: Boolean = false) {
         val am = c.getSystemService(AlarmManager::class.java)
-        val pi = absicht(c, titel, text)
+        val pi = absicht(c, titel, text, reise)
         if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, zeit, pi)
         else am.setWindow(AlarmManager.RTC_WAKEUP, zeit - 60_000, 120_000, pi)
-        if (nachrechnen == null) am.cancel(nachrechnenAbsicht(c))
-        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nachrechnen, nachrechnenAbsicht(c))
+        if (nachrechnen == null) am.cancel(nachrechnenAbsicht(c, reise))
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nachrechnen, nachrechnenAbsicht(c, reise))
     }
 
-    fun loeschen(c: Context) = c.getSystemService(AlarmManager::class.java).run {
-        cancel(absicht(c, "", ""))
-        cancel(nachrechnenAbsicht(c))
+    fun loeschen(c: Context, reise: Boolean = false) = c.getSystemService(AlarmManager::class.java).run {
+        cancel(absicht(c, "", "", reise))
+        cancel(nachrechnenAbsicht(c, reise))
     }
 
     /** stellen/loeschen vom Kanal schnellweg/losgehen (App und Nachrechner). */
     fun kanal(c: Context, call: MethodCall, result: MethodChannel.Result) = when (call.method) {
-        "stellen" -> result.success(stellen(c, call.argument<Number>("zeit")!!.toLong(), call.argument<String>("titel")!!,
-            call.argument<String>("text")!!, call.argument<Number>("nachrechnen")?.toLong()).let { null })
-        "loeschen" -> result.success(loeschen(c).let { null })
+        "stellen", "stellenReise" -> result.success(stellen(c, call.argument<Number>("zeit")!!.toLong(),
+            call.argument<String>("titel")!!, call.argument<String>("text")!!,
+            call.argument<Number>("nachrechnen")?.toLong(), call.method == "stellenReise").let { null })
+        "loeschen", "loeschenReise" -> result.success(loeschen(c, call.method == "loeschenReise").let { null })
         else -> result.notImplemented()
     }
 
-    private fun absicht(c: Context, titel: String, text: String) = PendingIntent.getBroadcast(c, 0,
-        Intent(c, Melder::class.java).putExtra("titel", titel).putExtra("text", text),
+    private fun absicht(c: Context, titel: String, text: String, reise: Boolean) = PendingIntent.getBroadcast(c,
+        if (reise) 2 else 0,
+        Intent(c, Melder::class.java).putExtra("titel", titel).putExtra("text", text)
+            .putExtra("nr", if (reise) NR_REISE else NR),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    private fun nachrechnenAbsicht(c: Context) = PendingIntent.getBroadcast(c, 1,
+    private fun nachrechnenAbsicht(c: Context, reise: Boolean) = PendingIntent.getBroadcast(c, if (reise) 3 else 1,
         Intent(c, Nachrechner::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     /** Startet Dart losgehNachrechnen in einer Engine ohne Oberfläche; die stellt den Wecker neu und meldet „fertig“.
@@ -116,7 +120,7 @@ object LosgehWecker {
                 .apply { setSound(null, null); enableVibration(false) })
             val oeffnen = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-            nm.notify(NR, Notification.Builder(c, KANAL)
+            nm.notify(i.getIntExtra("nr", NR), Notification.Builder(c, KANAL)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle(i.getStringExtra("titel"))
                 .setContentText(i.getStringExtra("text"))

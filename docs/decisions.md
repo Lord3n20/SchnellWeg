@@ -901,3 +901,7 @@ Passende Favoriten stehen mit Stern bei den Vorschlägen (ohne Dubletten), beim 
 Die Zielsuche zeigt ohne Eingabe bis zu vier Ziele bzw. Verbindungen (mit festem Start), die mindestens zweimal über die
 Suche gewählt wurden; gewichtet nach Aktualität, Uhrzeit, Tagesart und Ausgangsort (auf ~100 m). Gespeichert nur in
 `suche_haeufig.json` auf dem Handy, höchstens 180 Tage, je Vorschlag entfernbar, kein Serverabgleich. Web-Panel: nicht.
+
+## D-66 Homescreen-Widget: Dart rechnet, Kotlin zeichnet (22.12.)
+Je Widget einstellbar (Automatik, Route, Schnellziele, Abfahrten). Dart schreibt den fertigen Inhalt, Kotlin zeigt ihn nur.
+Kein Aufwecken im Hintergrund zum Aktualisieren; Standort nur per ↻ bzw. aus der App.
