@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
 import 'favoriten.dart';
+import 'halte_db.dart';
 import 'namen.dart';
 import 'standort.dart';
 
@@ -138,51 +139,74 @@ class Haeufig extends ChangeNotifier {
     await _speichern();
   }
 
-  Future<void> entfernen(Vorschlag v) async {
-    alle.remove(v);
-    await _speichern();
+  /// Vorschläge für die Zielsuche: häufig Gesuchtes und Favoriten, ohne Dubletten. Ohne Eingabe [q] die [n] besten
+  /// häufigen Suchen (Favoriten ohne solche stehen darunter ohnehin); beim Tippen alles Häufige und alle Favoriten,
+  /// deren Name oder Adresse passt. [nurZiele] (Startwahl): keine Verbindungen.
+  List<Vorschlag> vorschlaege(DateTime jetzt, Position? hier,
+      {String q = '', List<Ort> favoriten = const [], bool nurZiele = false, int n = 4}) {
+    final woerter = suchForm(q).split(' ').where((w) => w.isNotEmpty).toList();
+    bool passt(Ort o) {
+      final text = suchForm('${o.name} ${o.detail}');
+      return woerter.every(text.contains);
+    }
+
+    final l = <Vorschlag>[];
+    final offen = [...favoriten];
+    for (final v in alle) {
+      if (nurZiele && v.start != null) continue;
+      // ein Favorit kann umbenannt sein: dann zählt der Ort, und er erscheint unter seinem Favoritennamen
+      final f = v.start == null ? favoriten.where((f) => istOrt(f, v.ziel)).firstOrNull : null;
+      if (f != null) offen.removeWhere((x) => istOrt(x, f));
+      if (v.treffer.length < _minTreffer) {
+        if (f != null) offen.add(f);
+        continue;
+      }
+      if (woerter.isEmpty || passt(v.ziel) || (f != null && passt(f))) {
+        l.add(f == null ? v : Vorschlag(v.start, f, v.treffer));
+      }
+    }
+    l.sort((a, b) => punkte(b, jetzt, hier).compareTo(punkte(a, jetzt, hier)));
+    if (woerter.isEmpty) return l.take(n).toList();
+    return [...l, for (final f in offen) if (passt(f)) Vorschlag(null, f, [])];
   }
 
-  /// Die [n] besten Vorschläge. Reine Ziele, die schon Favorit sind, stehen darunter ohnehin und fehlen hier.
-  List<Vorschlag> beste(DateTime jetzt, Position? hier, {List<Ort> favoriten = const [], int n = 4}) {
-    final l = [
-      for (final v in alle)
-        if (v.treffer.length >= _minTreffer && !(v.start == null && favoriten.any((f) => _gleich(f, v.ziel)))) v
-    ]..sort((a, b) => punkte(b, jetzt, hier).compareTo(punkte(a, jetzt, hier)));
-    return l.take(n).toList();
+  /// Vorschlag aus dem Verlauf streichen (auch wenn er unter dem Favoritennamen angezeigt wird).
+  Future<void> entfernen(Vorschlag v) async {
+    alle.removeWhere((x) => identical(x.treffer, v.treffer));
+    await _speichern();
   }
 }
 
-/// Die Vorschläge in der Zielsuche: antippen wählt, das Kreuz entfernt.
+/// Derselbe Ort, auch unter anderem Namen (umbenannter Favorit).
+bool istOrt(Ort a, Ort b) => _gleich(a, b) || entfernung(a.lat, a.lon, b.lat, b.lon) < 30;
+
+/// Die Vorschläge oben in der Zielsuche: antippen wählt, das Kreuz streicht aus dem Verlauf, Favoriten tragen den Stern.
 class HaeufigListe extends StatelessWidget {
-  final Position? hier;
-  final bool nurZiele; // bei der Startwahl: keine Verbindungen
+  final List<Vorschlag> vorschlaege;
   final void Function(Ort) onWahl;
-  const HaeufigListe({super.key, this.hier, this.nurZiele = false, required this.onWahl});
+  const HaeufigListe(this.vorschlaege, {super.key, required this.onWahl});
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([Haeufig.instanz, Favoriten.instanz]),
-        builder: (context, _) {
-          final l = Haeufig.instanz
-              .beste(DateTime.now(), hier, favoriten: Favoriten.instanz.liste, n: nurZiele ? _maxEintraege : 4)
-              .where((v) => !nurZiele || v.start == null)
-              .take(4);
-          return Column(children: [
-            for (final v in l)
-              ListTile(
-                leading: const Icon(Icons.history),
-                title: Text(v.ziel.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                subtitle: v.start == null ? null : Text('ab ${v.start!.name}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                trailing: IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Vorschlag entfernen',
-                  onPressed: () => Haeufig.instanz.entfernen(v),
-                ),
-                onTap: () => onWahl(v.ort),
-              ),
-            if (l.isNotEmpty) const Divider(),
-          ]);
-        },
-      );
+  Widget build(BuildContext context) => Column(children: [
+        for (final v in vorschlaege) _zeile(context, v),
+        if (vorschlaege.isNotEmpty) const Divider(),
+      ]);
+
+  Widget _zeile(BuildContext context, Vorschlag v) {
+    final favorit = v.start == null && Favoriten.instanz.liste.any((f) => istOrt(f, v.ziel));
+    return ListTile(
+      leading: favorit ? Icon(Icons.star, color: Colors.amber.shade700) : const Icon(Icons.history),
+      title: Text(v.ziel.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: v.start == null ? null : Text('ab ${v.start!.name}', maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: v.treffer.isEmpty
+          ? null
+          : IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: 'Aus dem Verlauf entfernen',
+              onPressed: () => Haeufig.instanz.entfernen(v),
+            ),
+      onTap: () => onWahl(v.ort),
+      onLongPress: favorit ? () => favoritBearbeiten(context, v.ziel) : null,
+    );
+  }
 }

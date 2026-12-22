@@ -24,7 +24,7 @@ void main() {
   });
 
   List<String> namen({Position? hier, List<Ort> favoriten = const []}) =>
-      [for (final v in h.beste(jetzt, hier, favoriten: favoriten)) v.ziel.name];
+      [for (final v in h.vorschlaege(jetzt, hier, favoriten: favoriten)) v.ziel.name];
 
   Future<void> oft(String n, double lat, int mal, DateTime t, {Ort? start, Position? hier}) async {
     for (var i = 0; i < mal; i++) {
@@ -48,10 +48,24 @@ void main() {
     expect(namen(hier: Position(50, 6, 0)).first, 'von hier');
   });
 
-  test('Favoriten fehlen, Verbindungen bleiben; speichern und entfernen', () async {
+  test('Favoriten beim Tippen und ohne Dubletten, auch umbenannt', () async {
+    await oft('Kölner Straße', 1, 2, jetzt);
+    await oft('Ponttor', 2, 2, jetzt);
+    final fav = [ort('Zuhause', 1), ort('Koelnmesse', 5)];
+    List<String> suche(String q) => [for (final v in h.vorschlaege(jetzt, null, q: q, favoriten: fav)) v.ziel.name];
+    expect(suche(''), containsAll(['Zuhause', 'Ponttor']));
+    expect(suche('').length, 2);
+    expect(suche('köln'), ['Zuhause', 'Koelnmesse']);
+    expect(suche('zuh'), ['Zuhause']);
+    expect(suche('xyz'), isEmpty);
+  });
+
+  test('Verbindungen bleiben neben Favoriten; speichern und entfernen', () async {
     await oft('a', 1, 2, jetzt);
     await oft('a', 1, 2, jetzt, start: ort('s', 9));
-    expect(h.beste(jetzt, null, favoriten: [ort('a', 1)]).single.start?.name, 's');
+    final v = h.vorschlaege(jetzt, null, favoriten: [ort('a', 1)]);
+    expect([for (final x in v) x.start?.name], unorderedEquals([null, 's']));
+    expect(h.vorschlaege(jetzt, null, nurZiele: true).single.start, isNull);
     h.resetFuerTest();
     await h.laden();
     expect(h.alle.length, 2);
@@ -76,13 +90,17 @@ void main() {
     await t.pumpWidget(MaterialApp(
         home: MediaQuery(
             data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
-            child: Scaffold(body: ListView(children: [HaeufigListe(onWahl: (o) => gewaehlt = o)])))));
+            child: Scaffold(body: ListView(children: [
+              ListenableBuilder(
+                  listenable: Haeufig.instanz,
+                  builder: (_, _) => HaeufigListe(h.vorschlaege(jetzt, null), onWahl: (o) => gewaehlt = o))
+            ])))));
     await t.pump();
     expect(t.takeException(), isNull);
     await t.tap(find.text(lang));
     expect(gewaehlt, isA<OrtVon>());
     await t.runAsync(() async {
-      await t.tap(find.byTooltip('Vorschlag entfernen'));
+      await t.tap(find.byTooltip('Aus dem Verlauf entfernen'));
       await Future<void>.delayed(const Duration(milliseconds: 100));
     });
     await t.pump();
