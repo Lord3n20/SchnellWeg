@@ -151,7 +151,11 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   Anfragen; Stände älter als 5 min gelten nicht. Behalten werden nur Fahrten des geladenen Fahrplans (abends
   27.10.: 5 847 von 39 000), Zuordnung über trip_id + start_date und stop_id, Verspätung gilt bis zur nächsten
   Angabe weiter (GTFS-RT-Regel). Laptop: erster Abruf 0,66 s, danach 18 ms.
-- Gerechnet wird weiter auf dem **Fahrplan**; die Antwort trägt je Fahrt `dep_rt`/`arr_rt`, `canceled`, `skipped`
+- Nachtrag 22.12.: Die Suche nimmt verspätete Fahrten zusätzlich mit ihrer prognostizierten Zeit (je Fahrt ein
+  Einzeldurchlauf in der Route, einmal je Echtzeitstand gesammelt, keine Fahrplankopie). Sonst fehlte ein Bus, der
+  sichtbar noch kommt. Am ersten Halt zählt er bis 5 min nach der Prognose, solange er dort noch nicht gesehen wurde.
+  Ausfälle und zu frühe Fahrten ändern die Suche weiterhin nicht. Dep/Arr bleiben Planzeit.
+- Gerechnet wird sonst auf dem **Fahrplan**; die Antwort trägt je Fahrt `dep_rt`/`arr_rt`, `canceled`, `skipped`
   und je Weg `arr_rt` + `risk` (`anschluss`: prognostizierte Ankunft + Fußweg nach der prognostizierten Abfahrt
   des Anschlusses; `ausfall`). Grund: RAPTOR mit verschobenen Zeiten bräuchte je Anfrage eine Kopie der
   Zeitachsen oder verletzt die Sortierung der Fahrten; die Ampel (D-06, Phase 4) baut auf `risk` auf.

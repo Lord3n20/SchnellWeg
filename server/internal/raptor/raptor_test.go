@@ -192,3 +192,26 @@ func TestLoadDeterministisch(t *testing.T) {
 		}
 	}
 }
+
+// Ein verspäteter Bus, dessen Planzeit schon vorbei ist, wird gefunden; Fahrten behalten die Planzeit.
+func TestVerspaetet(t *testing.T) {
+	r := NewRouter(testTT())
+	from, to := []Access{{0, 10}}, []Access{{1, 30}}
+	if j := r.Query(150, from, to, 1).Journeys[0]; j.Arr != 530 { // ohne Echtzeit erst die zweite Fahrt (an 500)
+		t.Fatalf("Fahrplan: %+v", j)
+	}
+	r.Late = map[int32][]LateTrip{0: {{Trip: 0, Arr: []int32{120, 60}, Dep: []int32{120, 60}, Skip: make([]bool, 2), Seen: -1}}}
+	j := r.Query(150, from, to, 1).Journeys[0]
+	l := j.Legs[1]
+	if j.Arr != 490 || l.Trip != 0 || l.Dep != 100 || l.Arr != 400 || l.Late != 120 || j.Legs[2].Arr != 430 {
+		t.Fatalf("verspätet: %+v", j)
+	}
+	// Prognose knapp vorbei, am Halt noch nicht gesehen: erreichbar; schon gesehen: nicht mehr
+	if j := r.Query(250, from, to, 1).Journeys[0]; j.Legs[1].Trip != 0 {
+		t.Fatalf("Nachlauf: %+v", j)
+	}
+	r.Late[0][0].Seen = 0
+	if j := r.Query(250, from, to, 1).Journeys; len(j) != 0 && j[0].Legs[1].Trip == 0 {
+		t.Fatalf("abgefahren: %+v", j)
+	}
+}

@@ -32,7 +32,22 @@ type Leg struct {
 	From, To    int32
 	Dep, Arr    int32
 	Route, Trip int32
+	// Verspätung beim Einsteigen bzw. Aussteigen, mit der gesucht wurde (nur Late-Fahrten); Dep/Arr bleiben Planzeit
+	Late, LateArr int32
 }
+
+// LateTrip ist eine laut Echtzeit verspätete Fahrt: Verspätungen und entfallende Halte je Position der Route,
+// Seen = letzte Position, an der sie schon beobachtet wurde (-1 = keine).
+type LateTrip struct {
+	Trip     int32
+	Arr, Dep []int32
+	Skip     []bool
+	Seen     int
+}
+
+// lateNachlauf: so lange nach der prognostizierten Abfahrt gilt eine an diesem Halt noch nicht gesehene Fahrt beim
+// ersten Einsteigen als erreichbar (wie auf der Abfahrtstafel, D-55): Die Prognose ist oft zu optimistisch.
+const lateNachlauf = int32(5 * 60)
 
 // Journey ist ein vollständiger Weg vom Start- zum Zielort.
 type Journey struct {
@@ -52,6 +67,8 @@ type label struct {
 	route    int32
 	trip     int32
 	boardPos int32
+	late     int32 // Fahrt: Verspätung beim Einsteigen
+	lateArr  int32 // Fahrt: Verspätung beim Aussteigen
 }
 
 // Router hält die Arbeitsfelder, damit pro Anfrage nichts alloziert wird. Nicht nebenläufig nutzbar.
@@ -63,12 +80,13 @@ type Router struct {
 	routeFrom         []int32
 	markedList        []int32
 	touched           []int32
-	head              []int32 // Halt → jüngstes Label (Index + 1 in labels, 0 = keins)
-	labels            []label // nur gesetzte Labels: eine Anfrage erreicht im Mittel 5 % von Runden × Halte (D-41)
-	NoFern            bool    // Fernverkehrs-Routen auslassen (Ticketfilter)
-	NoEigen           bool    // Routen mit eigenem Ticket (FlixBus/FlixTrain/Fernbus) auslassen (D-62)
-	NurBahn           bool    // nur Schiene (Fahrrad, D-21)
-	WalkScale         float64 // Umstiegs-Gehzeiten × Faktor (Gehtempo, D-12); 0 = unverändert, mindestens 60 s bleiben
+	head              []int32              // Halt → jüngstes Label (Index + 1 in labels, 0 = keins)
+	labels            []label              // nur gesetzte Labels: eine Anfrage erreicht im Mittel 5 % von Runden × Halte (D-41)
+	NoFern            bool                 // Fernverkehrs-Routen auslassen (Ticketfilter)
+	NoEigen           bool                 // Routen mit eigenem Ticket (FlixBus/FlixTrain/Fernbus) auslassen (D-62)
+	NurBahn           bool                 // nur Schiene (Fahrrad, D-21)
+	WalkScale         float64              // Umstiegs-Gehzeiten × Faktor (Gehtempo, D-12); 0 = unverändert, mindestens 60 s bleiben
+	Late              map[int32][]LateTrip // Route → verspätete Fahrten (Echtzeit, D-15); nil = nur Fahrplan
 }
 
 func (r *Router) setLabel(k int, s int32, l label) {
@@ -189,6 +207,29 @@ func (r *Router) Query(dep int32, from, to []Access, maxTrips int) Result {
 					}
 				}
 			}
+			// Verspätete Fahrten zusätzlich einzeln: Ihre Planzeit liegt oft schon vor der Ankunft am Halt, und die
+			// Binärsuche oben kennt nur den Fahrplan.
+			for _, l := range r.Late[ri] {
+				board, late := -1, int32(0)
+				for i := int(r.routeFrom[ri]); i < n; i++ {
+					if l.Skip[i] {
+						continue
+					}
+					s := rt.Stops[i]
+					x := int(l.Trip)*n + i
+					if board >= 0 {
+						if a := rt.Arr[x] + l.Arr[i]; a < r.best[s] && a < tb {
+							r.best[s], r.round[s] = a, a
+							r.setLabel(k, s, label{kind: 1, arr: a, route: ri, trip: l.Trip, boardPos: int32(board), late: late, lateArr: l.Arr[i]})
+							mark(s)
+						}
+						continue
+					}
+					if t, exp := r.prev[s], rt.Dep[x]+l.Dep[i]; t < inf && (t <= exp || k == 1 && i > l.Seen && t <= exp+lateNachlauf) {
+						board, late = i, l.Dep[i]
+					}
+				}
+			}
 		}
 		// Fußwege von neu verbesserten Halten
 		r.touched = append(r.touched[:0], r.markedList...)
@@ -248,13 +289,21 @@ func (r *Router) journey(k int, to []Access) (Journey, bool) {
 			for a, b := 0, len(legs)-1; a < b; a, b = a+1, b-1 {
 				legs[a], legs[b] = legs[b], legs[a]
 			}
+			off := int32(0) // Fußwege nach einer verspäteten Fahrt wieder in Planzeit, wie die Fahrt selbst
+			for i := range legs {
+				if legs[i].Kind == Ride {
+					off = legs[i].LateArr
+				} else {
+					legs[i].Dep, legs[i].Arr = legs[i].Dep-off, legs[i].Arr-off
+				}
+			}
 			j.Legs = mergeWalks(legs)
 			return j, true
 		case 1:
 			rt := &r.tt.Routes[l.route]
 			bs := rt.Stops[l.boardPos]
 			legs = append(legs, Leg{Kind: Ride, From: bs, To: s, Dep: rt.Dep[int(l.trip)*len(rt.Stops)+int(l.boardPos)],
-				Arr: l.arr, Route: l.route, Trip: l.trip})
+				Arr: l.arr - l.lateArr, Route: l.route, Trip: l.trip, Late: l.late, LateArr: l.lateArr})
 			j.Trips++
 			s, k = bs, kk-1
 		case 2:

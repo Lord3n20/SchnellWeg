@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -46,6 +47,10 @@ type Plan struct {
 	Day     time.Time
 	Loaded  time.Time
 	routers chan *raptor.Router
+
+	lateMu   sync.Mutex // verspätete Fahrten des letzten Echtzeitstands (live.go)
+	lateSnap *rt.Snapshot
+	lateMap  map[int32][]raptor.LateTrip
 }
 
 // NewPlan legt n Router für tt an.
@@ -337,6 +342,8 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"error": "keine_haltestelle_in_reichweite", "seite": seite})
 		return
 	}
+	snap := <-liveC
+	late := p.late(snap)
 	var rt *raptor.Router
 	select {
 	case rt = <-p.routers:
@@ -347,6 +354,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rt.NoFern, rt.NoEigen, rt.WalkScale, rt.NurBahn = !req.Fern, !req.Fernbus, scale, art.NurBahn
+	rt.Late = late
 	maxTrips := s.MaxTrips
 	if req.Meiden != nil && req.Meiden.Umstiege != nil {
 		maxTrips = min(maxTrips, *req.Meiden.Umstiege+1)
@@ -376,8 +384,8 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ms := float64(time.Since(t0).Microseconds()) / 1000
+	rt.Late = nil
 	p.routers <- rt
-	snap := <-liveC
 	out := routeResp{Journeys: []journeyOut{}, Ms: ms, WalkMs: walkMs, VhMs: vh, Vh: tr, RT: snap != nil}
 	bus := make([]bool, len(res.Journeys)) // Verbindung nutzt einen Bus (für BusMalus)
 	for k, j := range res.Journeys {
@@ -446,7 +454,8 @@ func fussLang(w http.ResponseWriter, grob [2]float64, kmh float64) {
 // abfahrt: wann man bei j losgeht (der Zugangsweg wird wie in convert direkt vor die erste Fahrt gelegt).
 func abfahrt(j raptor.Journey) int32 {
 	if len(j.Legs) > 1 && j.Legs[0].Kind == raptor.Walk && j.Legs[1].Kind == raptor.Ride {
-		return j.Legs[1].Dep - (j.Legs[0].Arr - j.Legs[0].Dep)
+		// verspätete Fahrt: nach ihrer erwarteten Abfahrt richten, aber nie vor der Suchzeit losgehen
+		return max(j.Legs[1].Dep+j.Legs[1].Late-(j.Legs[0].Arr-j.Legs[0].Dep), j.Legs[0].Dep+min(0, j.Legs[1].Late))
 	}
 	if len(j.Legs) > 0 {
 		return j.Legs[0].Dep
@@ -517,7 +526,10 @@ func radVergleich(js []journeyOut, bus []bool, d journeyOut, malus time.Duration
 func convert(tt *raptor.Timetable, base time.Time, j raptor.Journey) journeyOut {
 	legs := append([]raptor.Leg(nil), j.Legs...)
 	if len(legs) > 1 && legs[0].Kind == raptor.Walk && legs[1].Kind == raptor.Ride {
-		shift := legs[1].Dep - legs[0].Arr
+		shift := legs[1].Dep + legs[1].Late - legs[0].Arr
+		if legs[1].Late != 0 {
+			shift = max(shift, 0) // im Nachlauf: sofort losgehen
+		}
 		legs[0].Dep += shift
 		legs[0].Arr += shift
 	}
@@ -528,7 +540,11 @@ func convert(tt *raptor.Timetable, base time.Time, j raptor.Journey) journeyOut 
 		}
 		return &stopOut{tt.Stops[i].ID, tt.Stops[i].Name}
 	}
-	out := journeyOut{Trips: j.Trips, Arr: at(j.Arr)}
+	arr := j.Arr
+	if len(legs) > 0 {
+		arr = legs[len(legs)-1].Arr // Planzeit; j.Arr enthält bei verspäteten Fahrten die Verspätung
+	}
+	out := journeyOut{Trips: j.Trips, Arr: at(arr)}
 	for _, l := range legs {
 		lo := legOut{Mode: "walk", From: stop(l.From), To: stop(l.To), Dep: at(l.Dep), Arr: at(l.Arr)}
 		if l.Kind == raptor.Ride {

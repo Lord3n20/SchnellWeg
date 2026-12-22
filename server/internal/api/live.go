@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -75,6 +76,37 @@ func (p *Plan) tripLive(snap *rt.Snapshot, ri, ti int32) *tripLive {
 	return tl
 }
 
+// late sammelt die laut snap verspäteten Fahrten je Route für die Suche (D-15), einmal je Echtzeitstand.
+func (p *Plan) late(snap *rt.Snapshot) map[int32][]raptor.LateTrip {
+	if snap == nil {
+		return nil
+	}
+	p.lateMu.Lock()
+	defer p.lateMu.Unlock()
+	if p.lateSnap == snap {
+		return p.lateMap
+	}
+	heute, gestern := p.Day.Format("20060102"), p.Day.AddDate(0, 0, -1).Format("20060102")
+	m := map[int32][]raptor.LateTrip{}
+	for ri := range p.TT.Routes {
+		for ti, info := range p.TT.Routes[ri].Trips {
+			day := heute
+			if info.PrevDay {
+				day = gestern
+			}
+			if t := snap.Trips[rt.TripKey{ID: rawID(info.ID), Date: day}]; t == nil || t.Canceled {
+				continue
+			}
+			tl := p.tripLive(snap, int32(ri), int32(ti))
+			if slices.ContainsFunc(tl.dep, func(d int32) bool { return d > 0 }) {
+				m[int32(ri)] = append(m[int32(ri)], raptor.LateTrip{Trip: int32(ti), Arr: tl.arr, Dep: tl.dep, Skip: tl.skipped, Seen: tl.gesehen})
+			}
+		}
+	}
+	p.lateSnap, p.lateMap = snap, m
+	return m
+}
+
 // liveOut sind die Echtzeitfelder einer Abfahrt oder eines Fahrtabschnitts; ohne Prognose bleiben sie leer.
 type liveOut struct {
 	DepRT    *time.Time `json:"dep_rt,omitempty"` // erwartete Abfahrt
@@ -85,7 +117,8 @@ type liveOut struct {
 
 // annotate ergänzt die Fahrtabschnitte um Prognosen und markiert gefährdete Umstiege: Kommt die Fahrt laut
 // Prognose später an, als die nächste (prognostiziert) abfährt, abzüglich Fußweg, gilt der Anschluss als
-// gefährdet. Gerechnet wird weiter auf dem Fahrplan (D-15); die App zeigt die Warnung.
+// gefährdet. Die Suche selbst kennt
+// nur Verspätungen (late), keine Ausfälle (D-15); die App zeigt die Warnung.
 func (p *Plan) annotate(snap *rt.Snapshot, j raptor.Journey, out *journeyOut) {
 	if snap == nil {
 		return
