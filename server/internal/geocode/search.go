@@ -411,7 +411,7 @@ func distKm(lat1, lon1, lat2, lon2 float64) float64 {
 // minor sind Kategorien, die selten Ziel einer Fahrt sind und sonst Namen wie „Uniklinik“ verdrängen.
 var minor = map[string]bool{"parking": true, "charging_station": true, "car_sharing": true, "bicycle_rental": true,
 	"bicycle_parking": true, "vending_machine": true, "parking_entrance": true, "taxi": true, "atm": true,
-	"post_box": true, "recycling": true, "waste_basket": true, "bench": true, "parcel_locker": true}
+	"post_box": true, "service": true, "recycling": true, "waste_basket": true, "bench": true, "parcel_locker": true}
 
 func hasDigit(ws []string) bool {
 	for _, w := range ws {
