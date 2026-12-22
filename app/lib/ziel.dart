@@ -78,7 +78,7 @@ class _ZielSucheState extends State<ZielSuche> {
       _korps = [for (final k in Korporationen.instanz.suchen(q)) k.ort];
     });
     // Alle drei gleichzeitig: die Server-Suche wartet nicht mehr auf die SQLite
-    widget.db.suchen(q, lat: _nahe?.latitude, lon: _nahe?.longitude).then((halte) {
+    widget.db.suchen(q, lat: _nahe?.lat, lon: _nahe?.lon).then((halte) {
       if (nr == _nr && mounted) setState(() => _halte = haltTreffer(halte));
     });
     rwthSuche(q).then((g) {
