@@ -140,8 +140,15 @@ class Kacheln {
     final daten = (await res.fold(BytesBuilder(copy: false), (b, d) => b..add(d)).timeout(const Duration(seconds: 20)))
         .takeBytes();
     fertig = true;
-    if (res.statusCode != 200 || daten.isEmpty) throw HttpException('karte ${res.statusCode}');
+    if (res.statusCode != 200 || daten.isEmpty) throw _Status(res.statusCode);
     return daten;
+  }
+
+  /// Kachel von der Platte werfen (Datei nicht lesbar, z. B. nach leerem Akku mitten im Schreiben).
+  Future<void> verwerfen(int z, int x, int y, int s) async {
+    try {
+      await (await _datei(z, x, y, s)).delete();
+    } catch (_) {}
   }
 
   Future<void> _speichern(File f, Uint8List daten) async {
@@ -223,6 +230,11 @@ class _Wartend {
   _Wartend(this.welle, this.nr);
 }
 
+class _Status implements Exception {
+  final int code;
+  const _Status(this.code);
+}
+
 class _Abbruch implements Exception {
   const _Abbruch();
 }
@@ -249,12 +261,62 @@ class _Kachel extends ImageProvider<_Kachel> {
   Future<_Kachel> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
 
   @override
-  ImageStreamCompleter loadImage(_Kachel key, ImageDecoderCallback decode) => OneFrameImageStreamCompleter(_laden(decode));
+  ImageStreamCompleter loadImage(_Kachel key, ImageDecoderCallback decode) => OneFrameImageStreamCompleter(_laden(key, decode));
 
-  Future<ImageInfo> _laden(ImageDecoderCallback decode) async {
-    final daten = await Kacheln.instanz.holen(z, x, y, s, abbruch: abbruch);
-    final codec = await decode(await ui.ImmutableBuffer.fromUint8List(daten));
-    return ImageInfo(image: (await codec.getNextFrame()).image);
+  /// Flutters ImageCache behält auch gescheiterte Abrufe; ohne evict bliebe die Kachel grau, bis die App neu startet.
+  Future<ImageInfo> _laden(_Kachel key, ImageDecoderCallback decode) async {
+    var fertig = false, weg = false;
+    void raus() {
+      if (fertig || weg) return;
+      weg = true;
+      PaintingBinding.instance.imageCache.evict(key);
+    }
+
+    abbruch?.then((_) => raus()); // sofort, damit ein Zurückschieben nicht noch am abgebrochenen Abruf hängt
+    try {
+      final info = await _versuchen(decode, () => weg);
+      fertig = true;
+      return info;
+    } catch (_) {
+      scheduleMicrotask(raus); // erst nach dem Eintrag in den Cache
+      rethrow;
+    }
+  }
+
+  /// Bei Funkloch oder Serverfehler erneut versuchen, solange die Kachel sichtbar ist (2, 4, 8 … höchstens 30 s Abstand).
+  Future<ImageInfo> _versuchen(ImageDecoderCallback decode, bool Function() weg) async {
+    var pause = 2, defekt = false;
+    while (true) {
+      final Uint8List daten;
+      try {
+        daten = await Kacheln.instanz.holen(z, x, y, s, abbruch: abbruch);
+      } catch (e) {
+        if (weg() || e is _Abbruch || (e is _Status && e.code < 500)) rethrow;
+        await _warten(pause);
+        if (weg()) rethrow;
+        pause = min(pause * 2, 30);
+        continue;
+      }
+      try {
+        final codec = await decode(await ui.ImmutableBuffer.fromUint8List(daten));
+        return ImageInfo(image: (await codec.getNextFrame()).image);
+      } catch (_) {
+        await Kacheln.instanz.verwerfen(z, x, y, s); // kaputte Datei: einmal frisch vom Server
+        if (defekt || weg()) rethrow;
+        defekt = true;
+      }
+    }
+  }
+
+  Future<void> _warten(int sekunden) {
+    final c = Completer<void>();
+    final t = Timer(Duration(seconds: sekunden), c.complete);
+    abbruch?.then((_) {
+      if (c.isCompleted) return;
+      t.cancel();
+      c.complete();
+    });
+    return c.future;
   }
 
   @override

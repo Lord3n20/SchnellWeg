@@ -32,7 +32,7 @@ import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.io.File
 
-/** Homescreen-Widget (D-65): Den Inhalt rechnet Dart (lib/widget_daten.dart), hier wird nur gezeichnet. */
+/** Homescreen-Widget (D-66): Den Inhalt rechnet Dart (lib/widget_daten.dart), hier wird nur gezeichnet. */
 class SchnellWidget : AppWidgetProvider() {
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) {
         zeichnen(c)

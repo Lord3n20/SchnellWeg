@@ -1,4 +1,4 @@
-// Homescreen-Widget (D-65): Inhalt rechnen. Einstellungen je Widget in widgets.json, der fertige Inhalt je Widget in
+// Homescreen-Widget (D-66): Inhalt rechnen. Einstellungen je Widget in widgets.json, der fertige Inhalt je Widget in
 // widget_<id>.json; Kotlin (SchnellWidget.kt) zeichnet nur noch. Zeiten stehen als Uhrzeit da, nie als „in 3 min“:
 // so bleibt ein alter Stand richtig. „bis“: ab dann ist eine Zeile überholt.
 import 'dart:convert';

@@ -79,6 +79,7 @@ class Karte extends StatefulWidget {
   final void Function(LatLng, double trefferMeter)? onAntippen; // trefferMeter: Umkreis für Haltestellen, 0 = keine
   final List<Korporation> korporationen; // Häuser als Fahnen (ab Zoom 14, nicht in der Fahransicht)
   final void Function(Korporation)? onKorporation;
+  final int ausschnittNr; // neue Nummer = Route neu einpassen; stille Auffrischungen lassen den Ausschnitt in Ruhe
   const Karte({
     super.key,
     this.standort,
@@ -91,6 +92,7 @@ class Karte extends StatefulWidget {
     this.onAntippen,
     this.korporationen = const [],
     this.onKorporation,
+    this.ausschnittNr = 0,
   });
 
   @override
@@ -119,8 +121,9 @@ class _KarteState extends State<Karte> {
   @override
   void didUpdateWidget(Karte alt) {
     super.didUpdateWidget(alt);
-    // nur bei wirklich neuer Route/neuem Ziel neu einpassen; gleiche Route als neue Liste (Neuladen) lässt den Ausschnitt in Ruhe
-    if (!gleicheStrecken(alt.strecken, widget.strecken) || alt.ziel != widget.ziel) _folgen = true;
+    // nach eigenem Verschieben nur auf Ansage oder bei neuem Ziel neu einpassen: die Strecken ändern sich beim Gehen alle
+    // 10 s (sie beginnen am Standort)
+    if (alt.ausschnittNr != widget.ausschnittNr || alt.ziel != widget.ziel) _folgen = true;
     final m = widget.markiert;
     if (m != null && m != alt.markiert && _bereit && !_kamera.camera.visibleBounds.contains(m)) {
       _folgen = false; // Haltestelle aus der Liste liegt außerhalb des Ausschnitts: hinbewegen, Zoom bleibt

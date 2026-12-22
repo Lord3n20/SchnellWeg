@@ -20,6 +20,7 @@ import 'einstellungen.dart';
 import 'einstellungen_seite.dart';
 import 'fahren.dart';
 import 'favoriten.dart';
+import 'haeufig.dart';
 import 'halte_db.dart';
 import 'karte.dart';
 import 'kacheln.dart';
@@ -113,6 +114,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
   bool _ankunft = false;
   int _gewaehlt = 0; // Verbindung, die die Karte zeigt
   List<Strecke> _strecken = [];
+  int _ausschnittNr = 0; // hochgezählt, wenn die Karte die Route neu einpassen soll
   Map<String, Halt> _halteDerVerbindung = {};
   List<LatLng> _naheHalte = [];
   StreamSubscription<Fix>? _gps; // nur solange eine Route sichtbar ist, die man gerade abläuft oder abfährt (D-36)
@@ -353,14 +355,27 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     final o = await Navigator.of(context).push<Ort>(
         MaterialPageRoute(builder: (_) => ZielSuche(api: _api!, db: _db!, nahe: _pos)));
     if (o?.art == artBummel) return _bummelBeginnen();
-    if (o != null) await _zielSetzen(o);
+    if (o == null) return;
+    if (o is OrtVon) _start = o.start;
+    _merken(o);
+    await _zielSetzen(o);
+  }
+
+  /// Wahl aus der Suche für „Häufig gesucht“ zählen (nur auf dem Handy).
+  void _merken(Ort ziel) {
+    final start = _start?.art == artHier ? null : _start;
+    if (ziel.art != artHier) Haeufig.instanz.merken(start, ziel, _pos);
   }
 
   Future<void> _startWaehlen() async {
     if (_api == null || _db == null) return;
     final o = await Navigator.of(context).push<Ort>(MaterialPageRoute(
         builder: (_) => ZielSuche(api: _api!, db: _db!, nahe: _pos, hinweis: 'Start: Haltestelle, Adresse, Ort …', mitBummel: false)));
-    if (o != null) await _startSetzen(o);
+    if (o == null) return;
+    final ziel = _ziel;
+    final laeuft = _startSetzen(o);
+    if (ziel != null) _merken(ziel);
+    await laeuft;
   }
 
   /// [o] null = wieder vom eigenen Standort.
@@ -572,7 +587,8 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
   /// Fußwege folgen der Wegform vom Server (sonst gerade), Fahrten verbinden ihre Halte der Reihe nach
   /// (Linienverlauf liefert keiner der Feeds).
   /// [beobachten] false: das GPS nicht neu starten (stille Auffrischung derselben Verbindung).
-  Future<void> _waehlen(int i, {bool beobachten = true}) async {
+  /// [einpassen] false: die Karte bleibt, wo der Nutzer sie hingeschoben hat.
+  Future<void> _waehlen(int i, {bool beobachten = true, bool einpassen = true}) async {
     final v = _verbindungen, ziel = _ziel, von = _start;
     final pos = von == null ? _pos : Position(von.lat, von.lon, 0);
     if (v == null || i >= v.length || ziel == null || pos == null) return;
@@ -583,6 +599,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     if (!mounted || _ziel != ziel || _start != von) return;
     setState(() {
       _gewaehlt = i;
+      if (einpassen && !gleicheStrecken(_strecken, strecken)) _ausschnittNr++;
       _strecken = strecken;
       _halteDerVerbindung = halte;
     });
@@ -675,7 +692,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
 
   /// Verbindung auf der Karte zeigen und die Detailseite öffnen.
   Future<void> _details(int i) async {
-    await _waehlen(i);
+    await _waehlen(i, einpassen: i != _gewaehlt);
     final v = _verbindungen, ziel = _ziel;
     if (!mounted || v == null || ziel == null || _gewaehlt != i) return;
     _eigeneWahl = i != _standard(v); // die schnellste angetippt: weiter der schnellsten folgen
@@ -750,7 +767,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
         _routeHinweis = null;
         _gewaehlt = i;
       });
-      await _waehlen(i, beobachten: kennung(v[i]) != altKennung);
+      await _waehlen(i, beobachten: kennung(v[i]) != altKennung, einpassen: false);
     } on ApiFehler {
       // alte Route bleibt
     } finally {
@@ -1094,6 +1111,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
             ziel: _ziel == null ? null : LatLng(_ziel!.lat, _ziel!.lon),
             halte: _naheHalte,
             strecken: _strecken,
+            ausschnittNr: _ausschnittNr,
             meldungen: _strecken.isEmpty || _gewaehlt >= (_verbindungen?.length ?? 0) ? const [] : _verbindungen![_gewaehlt].verkehr,
             markiert: halt == null ? null : LatLng(halt.ort.lat, halt.ort.lon),
             onAntippen: _karteAngetippt,

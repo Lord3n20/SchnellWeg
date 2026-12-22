@@ -1,4 +1,4 @@
-// Einstellseite eines Homescreen-Widgets (D-65). Kotlin (WidgetEinstellen) startet dafür den Einstieg widgetKonfig.
+// Einstellseite eines Homescreen-Widgets (D-66). Kotlin (WidgetEinstellen) startet dafür den Einstieg widgetKonfig.
 import 'package:flutter/material.dart';
 
 import 'abfahrten.dart' show halteOrt, bahnsteigeVon;
