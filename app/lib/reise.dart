@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
@@ -80,9 +81,13 @@ class Reise {
     return Reise(Verbindung.json(roh, ticket: v.ticket, wegArt: v.wegArt), ziel, halte, jetzt, neu);
   }
 
+  /// Die laufende Reise, für die Karte auf der Startseite.
+  static final aktuell = ValueNotifier<Reise?>(null);
+
   static Future<File> _datei() async => File('${(await getApplicationSupportDirectory()).path}/reise.json');
 
   Future<void> speichern() async {
+    aktuell.value = this;
     try {
       final f = await _datei(), teil = File('${f.path}.part');
       await teil.writeAsString(jsonEncode(this));
@@ -92,13 +97,19 @@ class Reise {
 
   static Future<Reise?> laden() async {
     try {
-      return Reise.json(jsonDecode(await (await _datei()).readAsString()) as Map<String, dynamic>);
+      final r = Reise.json(jsonDecode(await (await _datei()).readAsString()) as Map<String, dynamic>);
+      if (r.vorbei(DateTime.now())) {
+        await beenden();
+        return null;
+      }
+      return aktuell.value = r;
     } catch (_) {
       return null;
     }
   }
 
   static Future<void> beenden() async {
+    aktuell.value = null;
     try {
       await (await _datei()).delete();
     } catch (_) {}
