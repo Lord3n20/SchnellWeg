@@ -38,6 +38,7 @@ import 'standort.dart';
 import 'tempo.dart';
 import 'verkehr.dart';
 import 'zugang.dart';
+import 'widget_daten.dart';
 import 'ziel.dart';
 
 const _takt = Duration(seconds: 30);
@@ -138,7 +139,10 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
       if (!mounted) return;
       _kurzbefehleSetzen();
       Favoriten.instanz.addListener(_kurzbefehleSetzen);
+      Favoriten.instanz.addListener(_widgetsBald);
+      _widgetsBald();
     });
+    Reise.aktuell.addListener(_widgetsBald);
     Kurzbefehle.beiNeu(_kurzbefehlAbholen);
     Losgehen.instanz.laden();
     Korporationen.instanz.laden().then((_) {
@@ -150,6 +154,14 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     _routenTaktStarten();
     _starten();
     _aufzeichnungPruefen();
+  }
+
+  Timer? _widgetTimer;
+
+  // kurz warten: die Reise steht erst nach dem Melden auf der Platte
+  void _widgetsBald() {
+    _widgetTimer?.cancel();
+    _widgetTimer = Timer(const Duration(seconds: 2), widgetsAktualisieren);
   }
 
   void _kurzbefehleSetzen() => Kurzbefehle.setzen(Favoriten.instanz.liste.take(4).toList());
@@ -247,6 +259,9 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
   @override
   void dispose() {
     Favoriten.instanz.removeListener(_kurzbefehleSetzen);
+    Favoriten.instanz.removeListener(_widgetsBald);
+    Reise.aktuell.removeListener(_widgetsBald);
+    _widgetTimer?.cancel();
     Bummel.instanz.removeListener(_bummelGeaendert);
     seitenBeobachter.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);

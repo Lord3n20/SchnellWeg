@@ -126,6 +126,8 @@ class MainActivity : FlutterActivity() {
                 Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, call.arguments as String), null))
             result.success(null)
         }
+        MethodChannel(engine.dartExecutor.binaryMessenger, SchnellWidget.KANAL)
+            .setMethodCallHandler { call, result -> SchnellWidget.kanal(applicationContext, call, result) }
         kurzLesen(intent)
         kurzKanal = MethodChannel(engine.dartExecutor.binaryMessenger, "schnellweg/kurzbefehl").apply {
             setMethodCallHandler { call, result ->
@@ -253,7 +255,10 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
-    private fun karte(l: Location) = mapOf("lat" to l.latitude, "lon" to l.longitude, "genau" to l.accuracy.toDouble())
+    private fun karte(l: Location): Map<String, Double> {
+        SchnellWidget.ortMerken(this, l)
+        return mapOf("lat" to l.latitude, "lon" to l.longitude, "genau" to l.accuracy.toDouble())
+    }
 
     companion object {
         const val ANFRAGE = 7

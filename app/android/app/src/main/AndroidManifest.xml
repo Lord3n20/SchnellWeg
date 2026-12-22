@@ -42,6 +42,21 @@
         <receiver android:name=".LosgehWecker$Melder" android:exported="false"/>
         <receiver android:name=".Selbstupdate$Rueckmeldung" android:exported="false"/>
         <receiver android:name=".LosgehWecker$Nachrechner" android:exported="false"/>
+        <receiver android:name=".SchnellWidget" android:exported="false" android:label="SchnellWeg">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/>
+        </receiver>
+        <receiver android:name=".SchnellWidget$Nachrechner" android:exported="false"/>
+        <activity android:name=".WidgetStandort" android:exported="false" android:excludeFromRecents="true"
+            android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:name=".WidgetEinstellen" android:exported="true" android:excludeFromRecents="true"
+            android:taskAffinity="" android:theme="@style/NormalTheme" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
+            </intent-filter>
+        </activity>
         <service
             android:name=".AusstiegDienst"
             android:exported="false"
