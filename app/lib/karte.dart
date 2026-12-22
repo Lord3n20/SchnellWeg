@@ -342,18 +342,35 @@ class _KarteState extends State<Karte> {
           top: 8,
           child: SafeArea(bottom: false, child: Center(child: _RegionHinweis(_hinweis!))),
         ),
-      if (widget.standort != null && widget.fahrblick == null)
+      if (widget.fahrblick == null)
         Positioned(
           right: 8,
           bottom: 28, // über dem Quellenhinweis
-          child: IconButton.filledTonal(
-            tooltip: 'Zurück zum Standort',
-            icon: const Icon(Icons.my_location),
-            onPressed: () {
-              _folgen = true;
-              _ausschnitt();
-            },
-          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (widget.strecken.isNotEmpty)
+              IconButton.filledTonal(
+                tooltip: 'Route zeigen',
+                icon: const Icon(Icons.route),
+                onPressed: () {
+                  _folgen = true;
+                  _ausschnitt();
+                },
+              ),
+            if (widget.standort != null)
+              IconButton.filledTonal(
+                tooltip: 'Zurück zum Standort',
+                icon: const Icon(Icons.my_location),
+                onPressed: () {
+                  if (widget.strecken.isEmpty) {
+                    _folgen = true;
+                    _ausschnitt();
+                  } else {
+                    _folgen = false; // die Route bleibt über „Route zeigen“ erreichbar
+                    _kamera.move(widget.standort!, 16);
+                  }
+                },
+              ),
+          ]),
         ),
     ]);
   }

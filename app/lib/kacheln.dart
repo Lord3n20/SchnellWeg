@@ -92,6 +92,27 @@ class Kacheln {
     }
   }
 
+  int _vorladung = 0;
+
+  /// Kacheln entlang der Route vorab auf die Platte holen (Funkloch unterwegs). Einzeln und nur, wenn die sichtbare
+  /// Karte Abrufe frei lässt; eine neue Route löst die alte ab, nach drei Fehlern ist Schluss (kein Netz).
+  Future<void> vorladen(List<List<(double, double)>> wege, int s) async {
+    final nr = ++_vorladung;
+    var fehler = 0;
+    for (final (z, x, y) in vorladeKacheln(wege)) {
+      while (_laeuft >= _gleichzeitig ~/ 2 && nr == _vorladung) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      if (nr != _vorladung || _http == null) return;
+      try {
+        await holen(z, x, y, s);
+        fehler = 0;
+      } catch (_) {
+        if (++fehler >= 3) return;
+      }
+    }
+  }
+
   /// Wartet auf einen freien Abruf; false, wenn die Kachel vorher abgebrochen wurde (nicht mehr sichtbar).
   Future<bool> _platz(Future<void>? abbruch) async {
     if (_laeuft < _gleichzeitig) {
@@ -222,6 +243,30 @@ class Kacheln {
     } catch (_) {}
     return n;
   }
+}
+
+/// Kacheln (z, x, y) entlang der Wege (Punkte als lat, lon): erst die Übersicht, dann näher, höchstens [hoechstens].
+List<(int, int, int)> vorladeKacheln(List<List<(double, double)>> wege, {int hoechstens = 250}) {
+  final alle = <(int, int, int)>{};
+  for (final z in const [10, 12, 14, 16]) {
+    final n = 1 << z;
+    (double, double) kachel((double, double) p) {
+      final b = p.$1 * pi / 180;
+      return ((p.$2 + 180) / 360 * n, (1 - log(tan(b) + 1 / cos(b)) / pi) / 2 * n);
+    }
+
+    for (final w in wege) {
+      for (var i = 0; i < w.length; i++) {
+        final a = kachel(w[i]), b = kachel(w[i + 1 < w.length ? i + 1 : i]);
+        final schritte = max(1, (max((b.$1 - a.$1).abs(), (b.$2 - a.$2).abs()) * 2).ceil()); // höchstens halbe Kachel
+        for (var j = 0; j <= schritte; j++) {
+          alle.add((z, (a.$1 + (b.$1 - a.$1) * j / schritte).floor(), (a.$2 + (b.$2 - a.$2) * j / schritte).floor()));
+          if (alle.length >= hoechstens) return alle.toList();
+        }
+      }
+    }
+  }
+  return alle.toList();
 }
 
 class _Wartend {

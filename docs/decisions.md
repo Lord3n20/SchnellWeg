@@ -906,3 +906,8 @@ Suche gewählt wurden; gewichtet nach Aktualität, Uhrzeit, Tagesart und Ausgang
 ## D-66 Homescreen-Widget: Dart rechnet, Kotlin zeichnet (22.12.)
 Je Widget einstellbar (Automatik, Route, Schnellziele, Abfahrten). Dart schreibt den fertigen Inhalt, Kotlin zeigt ihn nur.
 Kein Aufwecken im Hintergrund zum Aktualisieren; Standort nur per ↻ bzw. aus der App.
+
+## D-67 Route zeigen, Kacheln vorladen, CI gegen Maven 429 (22.12.)
+- Karte: „Route zeigen“ passt die Route ein, „Zurück zum Standort“ geht bei sichtbarer Route nur zum Standort. Weg beginnt nicht am Standort, wenn dieser über 100 m vom Start der Wegform liegt.
+- Aktive Route: Kacheln z10–16 entlang des Wegs vorab in den Plattencache (höchstens 250, einzeln). Keine „Karte offline“ darüber hinaus.
+- CI: Gradle-/Pub-Cache (von main gefüllt), Bau bis viermal (scripts/wiederholen.sh), Gradle-Abrufe mit mehr Versuchen.
