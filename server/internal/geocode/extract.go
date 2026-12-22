@@ -434,7 +434,18 @@ func entry(t osm.Tags) (Entry, bool) {
 	return Entry{}, false
 }
 
+// Bahnhöfe und Haltepunkte sind Ziele, der Schlüssel „railway“ allgemein (Signale, Weichen) nicht.
+func station(t osm.Tags) string {
+	if v := t.Find("railway"); v == "station" || v == "halt" {
+		return v
+	}
+	return ""
+}
+
 func hasAny(t osm.Tags) bool {
+	if station(t) != "" {
+		return true
+	}
 	for _, k := range poiKeys {
 		if v := t.Find(k); v != "" && v != "no" {
 			return true
@@ -444,6 +455,9 @@ func hasAny(t osm.Tags) bool {
 }
 
 func category(t osm.Tags) string {
+	if v := station(t); v != "" {
+		return v
+	}
 	for _, k := range poiKeys {
 		if v := t.Find(k); v != "" && v != "yes" {
 			return v

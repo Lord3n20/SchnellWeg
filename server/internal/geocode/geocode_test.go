@@ -268,3 +268,24 @@ func TestGebaeudeNurMitNamen(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchStation(t *testing.T) {
+	var b bytes.Buffer
+	err := Write(&b, []Entry{
+		{Kind: "poi", Name: "Parkplatz Hbf", Detail: "parking", Lat: 50.942, Lon: 6.960},
+		{Kind: "poi", Name: "Köln Hauptbahnhof", Detail: "station", Lat: 50.943, Lon: 6.959},
+		{Kind: "poi", Name: "Kiosk am Hbf Köln", Detail: "kiosk", Lat: 50.9429, Lon: 6.957},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ix, err := Load(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"köln hbf", "koeln hbf", "Köln Hauptbahnhof", "köln hauptb"} {
+		if got := ix.Search(q, 3); len(got) == 0 || got[0].Name != "Köln Hauptbahnhof" {
+			t.Errorf("%q: %q", q, names(got))
+		}
+	}
+}
