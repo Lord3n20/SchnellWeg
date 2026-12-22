@@ -1,1 +1,1 @@
-FlixBus, FlixTrain und andere Fernbusse brauchen ein eigenes Ticket und erscheinen deshalb nicht mehr in Verbindungen und Abfahrten. Wer sie sehen will, schaltet sie im Profil unter „Fernbusse/FlixBus (eigenes Ticket)“ wieder ein.
+Haltestellensuche verbessert: Umlaute und Umschrift (Köln/Koeln), „Hbf“ findet den Hauptbahnhof, Haltestellen in der Nähe stehen weiter oben.
