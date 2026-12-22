@@ -312,3 +312,35 @@ func TestDoppelteBahnhoefe(t *testing.T) {
 		t.Errorf("Filialen: %+v", got)
 	}
 }
+
+func TestSearchFeinschliff(t *testing.T) {
+	var b bytes.Buffer
+	if err := Write(&b, []Entry{
+		{Kind: "adresse", Name: "Templergraben 55", Lat: 50.7776, Lon: 6.0778},
+		{Kind: "adresse", Name: "Templergraben 55", Detail: "52062 Aachen", Lat: 50.7777, Lon: 6.0779},
+		{Kind: "poi", Name: "Aachen-Rothe Erde", Detail: "station", Lat: 50.7702, Lon: 6.1165},
+		{Kind: "poi", Name: "SuperC", Detail: "Templergraben 57", Lat: 50.7784, Lon: 6.0782},
+		{Kind: "poi", Name: "Super Cut", Detail: "hairdresser", Lat: 50.77, Lon: 6.09},
+		{Kind: "gebaeude", Name: "Rotes Haus [1360]", Detail: "Pontstr. 41", Lat: 50.779, Lon: 6.079},
+		{Kind: "adresse", Name: "Pontstraße 1", Detail: "52062 Aachen", Lat: 50.776, Lon: 6.083},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ix, err := Load(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for q, want := range map[string]string{
+		"templergraben55":    "Templergraben 55",
+		"bahnhof rothe erde": "Aachen-Rothe Erde",
+		"super c":            "SuperC|Super Cut",
+		"pontstr 1":          "Pontstraße 1",
+	} {
+		if got := names(ix.Search(q, 5)); got != want {
+			t.Errorf("%q: %q, erwartet %q", q, got, want)
+		}
+	}
+	if h := ix.Search("templergraben 55", 5); len(h) != 1 || h[0].Detail != "52062 Aachen" {
+		t.Errorf("Ort fehlt: %v", h)
+	}
+}
