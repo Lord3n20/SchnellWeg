@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'bummel.dart';
 import 'favoriten.dart';
+import 'haeufig.dart';
 import 'halte_db.dart';
 import 'korporationen.dart';
 import 'namen.dart';
@@ -45,9 +46,14 @@ class _ZielSucheState extends State<ZielSuche> {
   void initState() {
     super.initState();
     Favoriten.instanz.laden();
+    Haeufig.instanz.laden();
     Korporationen.instanz.laden();
     _nahe = widget.nahe; // für die Adresssuche: nahe Treffer zuerst
-    if (_nahe == null) Standort.holen().then((p) => _nahe = p);
+    if (_nahe == null) {
+      Standort.holen().then((p) {
+        if (mounted) setState(() => _nahe = p);
+      });
+    }
   }
 
   @override
@@ -159,6 +165,7 @@ class _ZielSucheState extends State<ZielSuche> {
                 if (los && mounted) nav.pop(Ort(artBummel, 'Bummelrunde', '', 0, 0));
               },
             ),
+            HaeufigListe(hier: _nahe, nurZiele: !widget.mitBummel, onWahl: (o) => Navigator.of(context).pop(o)),
             for (final o in Favoriten.instanz.oben) _favZeile(o),
             for (final (name, orte) in Favoriten.instanz.ordner)
               ExpansionTile(
