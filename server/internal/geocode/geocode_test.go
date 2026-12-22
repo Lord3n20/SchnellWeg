@@ -289,3 +289,26 @@ func TestSearchStation(t *testing.T) {
 		}
 	}
 }
+
+func TestDoppelteBahnhoefe(t *testing.T) {
+	var b bytes.Buffer
+	err := Write(&b, []Entry{
+		{Kind: "poi", Name: "Aachen Hauptbahnhof", Detail: "Bahnhofplatz 2a, 52064 Aachen", Lat: 50.7678, Lon: 6.0911},
+		{Kind: "poi", Name: "Aachen Hauptbahnhof", Detail: "station", Lat: 50.7672, Lon: 6.0917},
+		{Kind: "poi", Name: "Bäckerei Moss", Detail: "bakery", Lat: 50.770, Lon: 6.080},
+		{Kind: "poi", Name: "Bäckerei Moss", Detail: "cafe", Lat: 50.775, Lon: 6.080},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ix, err := Load(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ix.Search("aachen hbf", 5); len(got) != 1 || got[0].Detail != "station" {
+		t.Errorf("Bahnhof: %+v", got)
+	}
+	if got := ix.Search("bäckerei moss", 5); len(got) != 2 {
+		t.Errorf("Filialen: %+v", got)
+	}
+}

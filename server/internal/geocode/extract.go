@@ -408,7 +408,7 @@ func entries(t osm.Tags) []Entry {
 
 func entry(t osm.Tags) (Entry, bool) {
 	name := t.Find("name")
-	if hn := t.Find("addr:housenumber"); hn != "" {
+	if hn := t.Find("addr:housenumber"); hn != "" && station(t) == "" { // Bahnhöfe bleiben „station“ (Bonus in der Suche)
 		st := t.Find("addr:street")
 		if st == "" {
 			st = t.Find("addr:place")

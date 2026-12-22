@@ -374,12 +374,14 @@ func (ix *Index) SearchNear(q string, n int, lat, lon float64) []Hit {
 		}
 		return natLess(hits[a].Name, hits[b].Name)
 	})
-	// Gleicher Name und gleiches Detail im Umkreis von ~200 m nur einmal (Grenzgebiete, Gebäude + Knoten)
+	// Gleicher Name und gleiches Detail im Umkreis von ~200 m nur einmal (Grenzgebiete, Gebäude + Knoten);
+	// Einrichtungen auch bei anderem Detail im Umkreis von 250 m (Bahnhofsgebäude + Station-Knoten)
 	out := hits[:0]
 	for _, h := range hits {
 		dup := false
 		for _, o := range out {
-			if o.Name == h.Name && o.Detail == h.Detail && math.Abs(o.Lat-h.Lat) < 0.002 && math.Abs(o.Lon-h.Lon) < 0.003 {
+			if o.Name == h.Name && (o.Detail == h.Detail && math.Abs(o.Lat-h.Lat) < 0.002 && math.Abs(o.Lon-h.Lon) < 0.003 ||
+				o.Kind == "poi" && h.Kind == "poi" && distKm(o.Lat, o.Lon, h.Lat, h.Lon) < 0.25) {
 				dup = true
 				break
 			}
