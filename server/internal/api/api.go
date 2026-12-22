@@ -117,6 +117,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/app/apk", s.appFile)
 	mux.HandleFunc("POST /v1/messung", s.messung)
 	mux.HandleFunc("POST /v1/fahrten", s.fahrten)
+	mux.HandleFunc("POST /v1/mitfahrt", s.mitfahrt)
 	mux.HandleFunc("GET /v1/bummel", s.bummelLesen)
 	mux.HandleFunc("POST /v1/bummel", s.bummelBewerten)
 	mux.HandleFunc("GET /v1/favoriten", s.favoritenLesen)
