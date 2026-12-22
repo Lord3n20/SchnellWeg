@@ -19,6 +19,7 @@ import 'einstellungen.dart';
 import 'einstellungen_seite.dart';
 import 'fahren.dart';
 import 'favoriten.dart';
+import 'haeufig.dart';
 import 'halte_db.dart';
 import 'karte.dart';
 import 'kacheln.dart';
@@ -335,14 +336,27 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
     final o = await Navigator.of(context).push<Ort>(
         MaterialPageRoute(builder: (_) => ZielSuche(api: _api!, db: _db!, nahe: _pos)));
     if (o?.art == artBummel) return _bummelBeginnen();
-    if (o != null) await _zielSetzen(o);
+    if (o == null) return;
+    if (o is OrtVon) _start = o.start;
+    _merken(o);
+    await _zielSetzen(o);
+  }
+
+  /// Wahl aus der Suche für „Häufig gesucht“ zählen (nur auf dem Handy).
+  void _merken(Ort ziel) {
+    final start = _start?.art == artHier ? null : _start;
+    if (ziel.art != artHier) Haeufig.instanz.merken(start, ziel, _pos);
   }
 
   Future<void> _startWaehlen() async {
     if (_api == null || _db == null) return;
     final o = await Navigator.of(context).push<Ort>(MaterialPageRoute(
         builder: (_) => ZielSuche(api: _api!, db: _db!, nahe: _pos, hinweis: 'Start: Haltestelle, Adresse, Ort …', mitBummel: false)));
-    if (o != null) await _startSetzen(o);
+    if (o == null) return;
+    final ziel = _ziel;
+    final laeuft = _startSetzen(o);
+    if (ziel != null) _merken(ziel);
+    await laeuft;
   }
 
   /// [o] null = wieder vom eigenen Standort.
