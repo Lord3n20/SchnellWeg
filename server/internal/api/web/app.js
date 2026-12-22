@@ -469,14 +469,33 @@ function setze(feld, p) {
   $(feld).value = p ? p.name : "";
 }
 
+// Wahl aus der Suche für „Häufig gesucht“ zählen; Start Zuhause = ohne festen Start.
+function merken() {
+  const { von, nach, zuhause } = zustand;
+  if (!nach) return;
+  const daheim = von && zuhause && gleich(von, { lat: zuhause[0], lon: zuhause[1] });
+  Haeufig.merken(daheim ? null : von, nach);
+}
+
 function vorschlaege(feld) {
   const inp = $(feld), liste = $(feld + "-liste");
   let warte = null, nr = 0, treffer = [], aktiv = -1;
   const zeigen = () => {
     liste.replaceChildren();
     treffer.forEach((t, i) => {
-      const li = el("li", i === aktiv ? "aktiv" : "", t.name);
-      if (t.detail) li.append(el("small", null, t.detail));
+      const li = el("li", i === aktiv ? "aktiv" : "");
+      const text = el("span", "text", t.name);
+      if (t.detail) text.append(el("small", null, t.detail));
+      if (t.zeichen) li.append(el("span", "zeichen" + (t.zeichen === "★" ? " stern" : ""), t.zeichen));
+      li.append(text);
+      if (t.vorschlag && t.vorschlag.gemerkt) {
+        const x = el("button", "weg-damit", "×");
+        x.type = "button";
+        x.title = "Aus dem Verlauf entfernen";
+        x.setAttribute("aria-label", x.title);
+        x.onmousedown = (e) => { e.preventDefault(); e.stopPropagation(); Haeufig.entfernen(t.vorschlag); neuAufbauen(); };
+        li.append(x);
+      }
       li.onmousedown = (e) => { e.preventDefault(); waehlen(i); };
       liste.append(li);
     });
@@ -484,15 +503,34 @@ function vorschlaege(feld) {
   };
   const waehlen = (i) => {
     const t = treffer[i]; if (!t) return;
-    setze(feld, { name: t.name, lat: t.lat, lon: t.lon, art: t.kind || t.art, detail: t.detail });
+    const v = t.vorschlag;
+    if (v && v.start) { setze("von", v.start); setze("nach", v.ziel); }
+    else if (v) setze(feld, v.ziel);
+    else setze(feld, { name: t.name, lat: t.lat, lon: t.lon, art: t.kind || t.art, detail: t.detail });
+    merken();
     treffer = []; zeigen();
     if (feld === "nach" || zustand.nach) suchen(); else $("nach").focus();
   };
+  // Zuhause, häufig Gesuchtes und Favoriten; ohne Eingabe stehen die übrigen Favoriten darunter.
   const eigene = (q) => {
-    const out = [], k = q.toLowerCase();
+    const out = [], k = q.toLowerCase(), favoriten = favOrte();
     if (zustand.zuhause && "zuhause".startsWith(k)) out.push({ name: "Zuhause", lat: zustand.zuhause[0], lon: zustand.zuhause[1] });
-    for (const f of favOrte()) if (!k || f.name.toLowerCase().includes(k)) out.push({ ...f, detail: "★ " + (f.detail || "Favorit") });
-    return out.slice(0, 10);
+    const oben = Haeufig.vorschlaege({ q, favoriten, nurZiele: feld === "von" });
+    for (const v of oben) out.push({ name: v.ziel.name, lat: v.ziel.lat, lon: v.ziel.lon, vorschlag: v,
+      detail: v.start ? "ab " + v.start.name : v.ziel.detail, zeichen: v.favorit ? "★" : "↺" });
+    if (!k) for (const f of favoriten) if (!oben.some((v) => !v.start && Haeufig.selberOrt(v.ziel, f))) out.push({ ...f, zeichen: "★" });
+    return out.slice(0, 14);
+  };
+  // Suchtreffer ohne die, die schon oben stehen
+  const mitTreffern = (q, hits) => {
+    const oben = eigene(q);
+    return oben.concat(hits.filter((h) => !oben.some((o) => o.vorschlag && !o.vorschlag.start && Haeufig.selberOrt(o, h))));
+  };
+  // eigene Vorschläge sofort neu (beim Tippen, nach dem Streichen), bisherige Suchtreffer bleiben bis zur Antwort
+  const neuAufbauen = () => {
+    const q = inp.value.trim();
+    treffer = mitTreffern(q, treffer.filter((t) => !t.zeichen && !t.vorschlag && t.name !== "Zuhause"));
+    aktiv = -1; zeigen();
   };
   inp.addEventListener("focus", () => { if (!inp.value.trim()) { treffer = eigene(""); aktiv = -1; zeigen(); } });
   inp.addEventListener("input", () => {
@@ -500,13 +538,14 @@ function vorschlaege(feld) {
     clearTimeout(warte);
     const q = inp.value.trim();
     if (q.length < 2) { treffer = q ? eigene(q) : []; aktiv = -1; zeigen(); return; }
+    neuAufbauen();
     warte = setTimeout(async () => {
       const mein = ++nr;
       const near = zustand.zuhause ? [Math.round(zustand.zuhause[0] * 20) / 20, Math.round(zustand.zuhause[1] * 20) / 20] : undefined;
       try {
         const d = await api("v1/search", { q, n: 8, near });
         if (mein !== nr) return;
-        treffer = eigene(q).concat(d.hits || []); aktiv = treffer.length ? 0 : -1; zeigen();
+        treffer = mitTreffern(q, d.hits || []); aktiv = treffer.length ? 0 : -1; zeigen();
       } catch (_) { treffer = eigene(q); zeigen(); }
     }, 200);
   });
