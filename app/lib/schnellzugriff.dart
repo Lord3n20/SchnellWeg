@@ -8,9 +8,15 @@ import 'standort.dart';
 
 String _uhr(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
-/// Text zum Weiterschicken: Ankunft zuerst, darunter jede Fahrt mit Echtzeit, wenn bekannt. Der Startort kommt nicht vor.
+/// „Komme um 17:42 in Köln Hbf mit der RB25 an“ (letzte Fahrt, mit Echtzeit).
+String ankunftSatz(Verbindung v, String zielName) {
+  final letzte = v.abschnitte.where((a) => a.fahrt).lastOrNull;
+  return 'Komme um ${_uhr(v.ankunft)} in $zielName ${letzte == null ? '' : 'mit der ${letzte.linie} '}an';
+}
+
+/// Text zum Weiterschicken: Ankunft als Satz zuerst, darunter jede Fahrt mit Echtzeit, wenn bekannt. Der Startort kommt nicht vor.
 String verbindungText(Verbindung v, String zielName) => [
-      'Ankunft ${_uhr(v.ankunft)} · $zielName',
+      ankunftSatz(v, zielName),
       'Los ${_uhr(v.ab)} · ${minuten(v.ankunft.difference(v.ab))} min · ${v.artText}',
       for (final a in v.abschnitte)
         if (a.fahrt)

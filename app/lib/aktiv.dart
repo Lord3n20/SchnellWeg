@@ -8,7 +8,9 @@ import 'package:latlong2/latlong.dart';
 import 'api.dart';
 import 'aussteigen.dart';
 import 'details.dart';
+import 'losgehen.dart';
 import 'namen.dart';
+import 'plattform.dart';
 import 'reise.dart';
 
 String _uhr(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -133,6 +135,7 @@ class _ReiseKarteState extends State<ReiseKarte> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     Reise.laden().then((_) => _auffrischen());
+    Losgehen.instanz.laden(); // Vorlauf der Los-Meldung
     _takten();
   }
 
@@ -170,6 +173,7 @@ class _ReiseKarteState extends State<ReiseKarte> with WidgetsBindingObserver {
         unawaited(erinnerungZeiten(neu.v, neu.halte));
         await neu.speichern();
       }
+      if (!aufIos) await reiseWeckerNachstellen();
     } finally {
       _laeuft = false;
     }

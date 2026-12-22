@@ -113,7 +113,7 @@ class MainActivity : FlutterActivity() {
                     if (kalenderWartend.size == 1) requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), ANFRAGE + 2)
                 }
                 "termine" -> result.success(if (kalenderErlaubt()) LosgehWecker.termine(this, call.argument<Int>("stunden")!!) else null)
-                "stellen" -> {
+                "stellen", "stellenReise" -> {
                     meldungenErbitten()
                     LosgehWecker.kanal(this, call, result)
                 }

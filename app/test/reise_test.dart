@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:schnellweg/aktiv.dart';
 import 'package:schnellweg/api.dart';
+import 'package:schnellweg/losgehen.dart';
 import 'package:schnellweg/reise.dart';
+import 'package:schnellweg/schnellzugriff.dart';
 
 final jetzt = DateTime.now();
 String t(int min) => jetzt.add(Duration(minutes: min)).toUtc().toIso8601String();
@@ -134,4 +137,23 @@ void main() {
     expect(find.textContaining('Aktive Route'), findsNothing);
     await w.pumpWidget(const SizedBox());
   });
+
+  test('Los-Zeit verschiebt sich mit der ersten Fahrt, Wecker bleibt beim Speichern und Auffrischen', () async {
+    final v = verbindung();
+    final r = Reise(v, ziel, halte, jetzt, const {}, jetzt);
+    final neu = r.mit({'T1': fahrt('T1', 'a', 'b', 2, 10, 4)}, jetzt);
+    expect(losZeit(neu.v).difference(losZeit(v)), const Duration(minutes: 4));
+    expect(neu.wecker, r.wecker);
+    expect(Reise.json(jsonDecode(jsonEncode(r)) as Map<String, dynamic>).wecker, isNotNull);
+    expect(losZeile(neu.v), contains('Linie 33 ab'));
+  });
+
+  test('Ankunft teilen: erste Zeile ist ein Satz', () {
+    final v = verbindung();
+    final zeit = v.ankunft;
+    String z(int n) => n.toString().padLeft(2, '0');
+    expect(verbindungText(v, 'Köln Hbf').split('\n').first,
+        'Komme um ${z(zeit.hour)}:${z(zeit.minute)} in Köln Hbf mit der RE4 an');
+  });
 }
+

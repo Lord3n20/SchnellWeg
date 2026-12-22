@@ -12,6 +12,7 @@ import 'api.dart';
 import 'aussteigen.dart';
 import 'halte_db.dart';
 import 'karte.dart';
+import 'losgehen.dart';
 import 'namen.dart';
 import 'plattform.dart';
 import 'schnellzugriff.dart';
@@ -77,6 +78,7 @@ class Details extends StatelessWidget {
         title: Text('${_uhr(v.ab)} – ${_uhr(v.ankunft)} · ${minuten(v.ankunft.difference(v.ab))} min'),
         actions: [
           IconButton(icon: const Icon(Icons.share), tooltip: 'Teilen', onPressed: () => teilen(verbindungText(v, zielName))),
+          if (!aufIos) LosgehKnopf(zielName: zielName),
           if (v.fahrten > 0 && !aufIos) ErinnerungKnopf(v: v, halte: halte),
         ],
         bottom: PreferredSize(

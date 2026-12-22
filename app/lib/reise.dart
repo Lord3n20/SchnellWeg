@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
@@ -16,7 +17,10 @@ class Reise {
   final Map<String, Halt> halte;
   final Map<String, dynamic> zeiten; // trip_id → alle Halte der Fahrt mit Plan- und Echtzeit
   final DateTime stand; // letzter Stand vom Server
-  Reise(this.v, this.ziel, this.halte, this.stand, [this.zeiten = const {}]);
+  DateTime? wecker; // „Wann muss ich los?“: gestellte Meldung, null = aus (losgehen.dart)
+  Reise(this.v, this.ziel, this.halte, this.stand, [this.zeiten = const {}, this.wecker]);
+
+  Reise mitWecker(DateTime? w) => Reise(v, ziel, halte, stand, zeiten, w);
 
   /// Vorbei eine Stunde nach der Ankunft.
   bool vorbei(DateTime jetzt) => jetzt.isAfter(v.ankunft.add(const Duration(hours: 1)));
@@ -29,6 +33,7 @@ class Reise {
         'halte': [for (final h in halte.values) [h.id, h.name, h.lat, h.lon]],
         'stand': _zeit(stand),
         'zeiten': zeiten,
+        if (wecker != null) 'wecker': _zeit(wecker!),
       };
 
   factory Reise.json(Map<String, dynamic> j) => Reise(
@@ -40,6 +45,7 @@ class Reise {
         },
         DateTime.parse(j['stand'] as String).toLocal(),
         (j['zeiten'] as Map?)?.cast<String, dynamic>() ?? const {},
+        j['wecker'] == null ? null : DateTime.parse(j['wecker'] as String).toLocal(),
       );
 
   /// Neuer Stand aus den Fahrten; ohne Echtzeit bleiben die letzten bekannten Zeiten stehen.
@@ -78,7 +84,7 @@ class Reise {
           : DateTime.parse(l['arr_rt'] as String).difference(DateTime.parse(l['arr'] as String)).inSeconds;
     }
     if (versp != null) roh['arr_rt'] = _zeit(DateTime.parse(roh['arr'] as String).add(Duration(seconds: versp)));
-    return Reise(Verbindung.json(roh, ticket: v.ticket, wegArt: v.wegArt), ziel, halte, jetzt, neu);
+    return Reise(Verbindung.json(roh, ticket: v.ticket, wegArt: v.wegArt), ziel, halte, jetzt, neu, wecker);
   }
 
   /// Die laufende Reise, für die Karte auf der Startseite.
@@ -87,7 +93,16 @@ class Reise {
   static Future<File> _datei() async => File('${(await getApplicationSupportDirectory()).path}/reise.json');
 
   Future<void> speichern() async {
+    final alt = aktuell.value;
     aktuell.value = this;
+    if (alt != null && !identical(alt, this) && alt.wecker != null) {
+      // Dieselbe Verbindung noch einmal geöffnet: der Wecker bleibt; eine andere Route löscht ihn.
+      if (alt.ziel.name == ziel.name && alt.v.ab == v.ab && alt.v.an == v.an) {
+        wecker ??= alt.wecker;
+      } else {
+        await weckerLoeschen();
+      }
+    }
     try {
       final f = await _datei(), teil = File('${f.path}.part');
       await teil.writeAsString(jsonEncode(this));
@@ -108,8 +123,15 @@ class Reise {
     }
   }
 
+  static Future<void> weckerLoeschen() async {
+    try {
+      await const MethodChannel('schnellweg/losgehen').invokeMethod('loeschenReise');
+    } catch (_) {} // Tests, iOS
+  }
+
   static Future<void> beenden() async {
     aktuell.value = null;
+    await weckerLoeschen();
     try {
       await (await _datei()).delete();
     } catch (_) {}
