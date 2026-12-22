@@ -895,3 +895,9 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   protokolliert, kein neuer externer Dienst.
 - App: Die gewählte Verbindung bleibt auf dem Gerät (`mitfahrt.json`). Läuft ein Abschnitt, nimmt die Startseite beim
   Öffnen etwa 40 s GPS (Akku: kein Dauer-Tracking). Auffrischen danach nur per `trip_id`, ohne Standort, nur sichtbar.
+
+## D-65 Häufig gesucht: Vorschläge nur auf dem Handy (22.12.)
+Passende Favoriten stehen mit Stern bei den Vorschlägen (ohne Dubletten), beim Tippen nach Name oder Adresse.
+Die Zielsuche zeigt ohne Eingabe bis zu vier Ziele bzw. Verbindungen (mit festem Start), die mindestens zweimal über die
+Suche gewählt wurden; gewichtet nach Aktualität, Uhrzeit, Tagesart und Ausgangsort (auf ~100 m). Gespeichert nur in
+`suche_haeufig.json` auf dem Handy, höchstens 180 Tage, je Vorschlag entfernbar, kein Serverabgleich. Web-Panel: nicht.

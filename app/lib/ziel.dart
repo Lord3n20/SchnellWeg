@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'bummel.dart';
 import 'favoriten.dart';
+import 'haeufig.dart';
 import 'halte_db.dart';
 import 'korporationen.dart';
 import 'namen.dart';
@@ -45,9 +46,14 @@ class _ZielSucheState extends State<ZielSuche> {
   void initState() {
     super.initState();
     Favoriten.instanz.laden();
+    Haeufig.instanz.laden();
     Korporationen.instanz.laden();
     _nahe = widget.nahe; // für die Adresssuche: nahe Treffer zuerst
-    if (_nahe == null) Standort.holen().then((p) => _nahe = p);
+    if (_nahe == null) {
+      Standort.holen().then((p) {
+        if (mounted) setState(() => _nahe = p);
+      });
+    }
   }
 
   @override
@@ -58,6 +64,7 @@ class _ZielSucheState extends State<ZielSuche> {
   }
 
   void _eingabe(String q) {
+    setState(() {}); // Favoriten und häufig Gesuchtes passen sofort
     _timer?.cancel();
     _timer = Timer(_warten, () => _suchen(q));
   }
@@ -141,9 +148,14 @@ class _ZielSucheState extends State<ZielSuche> {
         ),
       ),
       body: ListenableBuilder(
-        listenable: Favoriten.instanz,
-        builder: (context, _) => ListView(children: [
+        listenable: Listenable.merge([Favoriten.instanz, Haeufig.instanz]),
+        builder: (context, _) {
+          final vorschlaege = Haeufig.instanz.vorschlaege(DateTime.now(), _nahe,
+              q: _feld.text, favoriten: Favoriten.instanz.liste, nurZiele: !widget.mitBummel);
+          final oben = HaeufigListe(vorschlaege, onWahl: (o) => Navigator.of(context).pop(o));
+          return ListView(children: [
           if (_fehler != null) ListTile(leading: const Icon(Icons.cloud_off), title: Text(_fehler!)),
+          if (_feld.text.trim().length >= 2) oben,
           if (_feld.text.trim().length < 2) ...[
             if (widget.mitBummel)
             ListTile(
@@ -159,7 +171,9 @@ class _ZielSucheState extends State<ZielSuche> {
                 if (los && mounted) nav.pop(Ort(artBummel, 'Bummelrunde', '', 0, 0));
               },
             ),
-            for (final o in Favoriten.instanz.oben) _favZeile(o),
+            oben,
+            for (final o in Favoriten.instanz.oben)
+              if (!vorschlaege.any((v) => v.start == null && istOrt(v.ziel, o))) _favZeile(o),
             for (final (name, orte) in Favoriten.instanz.ordner)
               ExpansionTile(
                 leading: const Icon(Icons.folder_outlined),
@@ -176,14 +190,16 @@ class _ZielSucheState extends State<ZielSuche> {
               ),
           ],
           for (final o in treffer)
-            ListTile(
-              leading: Icon(_icon(o.art)),
-              title: Text(o.name),
-              subtitle: o.detail.isEmpty || _osmTag.hasMatch(o.detail) ? null : Text(o.detail),
-              trailing: FavoritStern(o),
-              onTap: () => Navigator.of(context).pop(o),
-            ),
-        ]),
+            if (!vorschlaege.any((v) => v.start == null && istOrt(v.ziel, o)))
+              ListTile(
+                leading: Icon(_icon(o.art)),
+                title: Text(o.name),
+                subtitle: o.detail.isEmpty || _osmTag.hasMatch(o.detail) ? null : Text(o.detail),
+                trailing: FavoritStern(o),
+                onTap: () => Navigator.of(context).pop(o),
+              ),
+          ]);
+        },
       ),
     );
   }
