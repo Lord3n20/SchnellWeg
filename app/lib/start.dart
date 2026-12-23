@@ -27,6 +27,7 @@ import 'kacheln.dart';
 import 'regionen.dart';
 import 'korporationen.dart';
 import 'lernen.dart';
+import 'lieblingshalte.dart';
 import 'losgehen.dart';
 import 'messung.dart';
 import 'mitfahr.dart';
@@ -907,7 +908,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
       final p = await Standort.holen();
       if (p == null && _pos == null) {
         setState(() => _hinweis = 'Kein Standort (Berechtigung oder GPS aus?)');
-        if (_halt == null) return; // eine angetippte Haltestelle braucht keinen Standort
+        // angetippte und Lieblingshaltestellen brauchen keinen Standort
       } else {
         _pos = p ?? _pos;
         _gruppen = await _gruppieren(_pos!);
@@ -925,6 +926,8 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
       } on ApiFehler catch (e) {
         halt.fehler = 'Abfahrten nicht geladen ($e)';
       }
+    } else if (_ziel == null && !Bummel.instanz.aktiv && LieblingsHalte.instanz.aktiv != null) {
+      await _lieblingAbfragen(LieblingsHalte.instanz.aktiv!);
     } else if (ids.isNotEmpty) {
       try {
         final (abf, rt) = await _api!.abfahrten(ids, fernbus: _tempo.fernbus);
@@ -936,13 +939,53 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
       } on ApiFehler catch (e) {
         _hinweis = 'Abfahrten nicht geladen ($e)';
       }
-    } else {
+    } else if (_pos != null) {
       _hinweis = 'Keine Haltestelle im Umkreis';
     }
     if (!mounted) return;
     setState(() {});
     _timer?.cancel(); // überlappende Aufrufe (Start, Abgleich, Rückkehr) sollen nur einen Takt hinterlassen
     if (!_verdeckt) _timer = Timer(_takt, _aktualisieren);
+  }
+
+  /// Abfahrten einer Lieblingshaltestelle; die Halt-IDs immer frisch aus der Liste (sie ändern sich mit dem Fahrplan).
+  Future<void> _lieblingAbfragen(LieblingsHalt h) async {
+    final db = _db;
+    if (db == null) return;
+    final k = haltSchluessel(h.name);
+    final ids = [
+      for (final (x, _) in await db.naechste(h.lat, h.lon, radius: 400))
+        if (haltSchluessel(x.name) == k) x.id
+    ].take(_maxIds).toList();
+    if (ids.isEmpty) {
+      h.fehler = 'Haltestelle nicht in der Haltestellenliste';
+      return;
+    }
+    try {
+      final (abf, rt) = await _api!.abfahrten(ids, n: 10, fernbus: _tempo.fernbus);
+      h.abfahrten = [for (final id in ids) ...?abf[id]]..sort((a, b) => a.erwartet.compareTo(b.erwartet));
+      h.rt = rt;
+      h.fehler = null;
+    } on ApiFehler catch (e) {
+      h.fehler = 'Abfahrten nicht geladen ($e)';
+    }
+  }
+
+  Future<void> _lieblingHinzufuegen() async {
+    final db = _db;
+    if (db == null) return;
+    final p = _pos;
+    final o = await Navigator.of(context).push<Ort>(MaterialPageRoute(
+      builder: (_) => HaltWaehlen(
+        suchen: (q) async => q.trim().isEmpty
+            ? [if (p != null) for (final (h, _) in await db.naechste(p.lat, p.lon, radius: 1500)) h]
+            : await db.suchen(q, lat: p?.lat, lon: p?.lon),
+        umgebung: (h) async => [for (final (x, _) in await db.naechste(h.lat, h.lon, radius: 400)) x],
+      ),
+    ));
+    if (o == null || !mounted) return;
+    await LieblingsHalte.instanz.hinzufuegen(o);
+    await _aktualisieren();
   }
 
   /// Bahnsteige gleichen Namens zu einer Haltestelle zusammenfassen; Entfernung = nächster Bahnsteig.
@@ -1136,6 +1179,7 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
               ),
               if (halt.abfahrten?.isNotEmpty == true && !halt.rt)
                 Text('nur Fahrplan', style: TextStyle(fontSize: 12, color: farbe.outline)),
+              LieblingsNadel(halt.ort),
               FavoritStern(halt.ort),
               TextButton.icon(
                 onPressed: () => _zielSetzen(halt.ort),
@@ -1149,24 +1193,34 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
             flex: 6,
             child: HaltAbfahrten(abfahrten: halt.abfahrten, fehler: halt.fehler, onRefresh: _aktualisieren),
           ),
-        ] else ...[
+        ] else if (_ziel == null && !Bummel.instanz.aktiv)
+          Expanded(
+            flex: 6,
+            child: HaltFelder(
+              naehe: _halteListe(),
+              naeheNurFahrplan: _gruppen.isNotEmpty && !_rt,
+              onSeite: _aktualisieren,
+              onRefresh: _aktualisieren,
+              onHierhin: _zielSetzen,
+              onHinzufuegen: _lieblingHinzufuegen,
+            ),
+          )
+        else ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Row(children: [
               Text(
                   _ziel == null
-                      ? (Bummel.instanz.aktiv
-                          ? (Bummel.instanz.zurueckPhase ? 'Auf dem Weg zurück' : 'Nächste Häuser')
-                          : 'Haltestellen in der Nähe')
+                      ? (Bummel.instanz.zurueckPhase ? 'Auf dem Weg zurück' : 'Nächste Häuser')
                       : 'Verbindungen',
                   style: Theme.of(context).textTheme.titleSmall),
               const Spacer(),
               if (_ziel != null && _ziel!.art != artHier) FavoritStern(_ziel!, klein: true),
-              if (_ziel == null ? !Bummel.instanz.aktiv && _gruppen.isNotEmpty && !_rt : (_verbindungen?.any((v) => v.fahrten > 0) ?? false) && !_routeRt)
+              if (_ziel != null && (_verbindungen?.any((v) => v.fahrten > 0) ?? false) && !_routeRt)
                 Text('nur Fahrplan', style: TextStyle(fontSize: 12, color: farbe.outline)),
             ]),
           ),
-          Expanded(flex: 6, child: _ziel == null ? (Bummel.instanz.aktiv ? _bummelListe() : _halteListe()) : _routeListe()),
+          Expanded(flex: 6, child: _ziel == null ? _bummelListe() : _routeListe()),
         ],
       ]),
       ),
