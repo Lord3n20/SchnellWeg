@@ -911,3 +911,11 @@ Kein Aufwecken im Hintergrund zum Aktualisieren; Standort nur per ↻ bzw. aus d
 - Karte: „Route zeigen“ passt die Route ein, „Zurück zum Standort“ geht bei sichtbarer Route nur zum Standort. Weg beginnt nicht am Standort, wenn dieser über 100 m vom Start der Wegform liegt.
 - Aktive Route: Kacheln z10–16 entlang des Wegs vorab in den Plattencache (höchstens 250, einzeln). Keine „Karte offline“ darüber hinaus.
 - CI: Gradle-/Pub-Cache (von main gefüllt), Bau bis viermal (scripts/wiederholen.sh), Gradle-Abrufe mit mehr Versuchen.
+
+## D-68 Lieblingshaltestellen: wischbares Feld unter der Karte (23.12.)
+
+Das Feld unter der Karte ist seitlich wischbar: „Haltestellen in der Nähe“, je Lieblingshaltestelle eine Seite mit ihren
+Abfahrten (auch von weit weg), hinten „hinzufügen“. Festlegen auch über die Stecknadel in der Halt-Ansicht. Die zuletzt
+genutzte Seite bleibt stehen. Gespeichert nur auf dem Gerät (`lieblingshalte.json`: Name, Lage, Seite); die Halt-IDs
+kommen bei jeder Abfrage frisch aus der Haltestellenliste, weil sie sich mit dem Fahrplan ändern. Nach außen gehen wie
+bisher nur Halt-IDs (`/v1/departures`), abgefragt wird nur die sichtbare Seite. Server und Web-Panel unverändert.
