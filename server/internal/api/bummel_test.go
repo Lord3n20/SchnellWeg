@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -55,5 +56,40 @@ func TestBummel(t *testing.T) {
 	req("POST", `{"geraet":"`+b+`","haus":"Corps X"}`)
 	if got := req("GET", "").Body.String(); strings.Contains(got, "Corps X") {
 		t.Fatalf("nicht gelöscht: %s", got)
+	}
+}
+
+func TestBummelGrenzen(t *testing.T) {
+	b := &Bummel{Pfad: t.TempDir() + "/bummel.json"}
+	v := 5
+	st := bummelStimme{Presslust: &v}
+	geraet := func(i int) string { return fmt.Sprintf("%016d", i) }
+	for i := range bummelMaxGeraete {
+		if err := b.Setzen(geraet(i), "Haus", st); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := b.Setzen(geraet(bummelMaxGeraete), "Haus", st); err != errVoll {
+		t.Fatalf("Gerätegrenze: %v", err)
+	}
+	if err := b.Setzen(geraet(0), "Haus", st); err != nil {
+		t.Fatalf("eigene Stimme ändern: %v", err)
+	}
+	// Gesamtgrenze direkt füllen (ohne tausende Dateischreibvorgänge)
+	for h := 0; b.anzahl() < bummelMaxStimmen; h++ {
+		g := map[string]bummelStimme{}
+		for i := range min(bummelMaxGeraete, bummelMaxStimmen-b.anzahl()) {
+			g[geraet(i)] = st
+		}
+		b.stimmen[fmt.Sprint("H", h)] = g
+	}
+	if err := b.Setzen(geraet(0), "Neu", st); err != errVoll {
+		t.Fatalf("Gesamtgrenze: %v", err)
+	}
+	if _, da := b.stimmen["Neu"]; da {
+		t.Fatal("abgelehntes Haus angelegt")
+	}
+	if err := b.Setzen(geraet(0), "Haus", st); err != nil {
+		t.Fatalf("eigene Stimme ändern bei voll: %v", err)
 	}
 }

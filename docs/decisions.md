@@ -919,3 +919,10 @@ Abfahrten (auch von weit weg), hinten „hinzufügen“. Festlegen auch über di
 genutzte Seite bleibt stehen. Gespeichert nur auf dem Gerät (`lieblingshalte.json`: Name, Lage, Seite); die Halt-IDs
 kommen bei jeder Abfrage frisch aus der Haltestellenliste, weil sie sich mit dem Fahrplan ändern. Nach außen gehen wie
 bisher nur Halt-IDs (`/v1/departures`), abgefragt wird nur die sichtbare Seite. Server und Web-Panel unverändert.
+
+## D-69 Docker statt HA-Add-ons; Prüfpunkte vom 23.12.
+- Seit 21.12. läuft der Server mit Debian + Docker Compose. CLAUDE.md entsprechend angepasst: Deployment über die
+  private Compose-Konfiguration, alte Datenstände werden gelöscht (kein Rollback-Vorrat).
+- Tests (`go vet`, `go test`, `flutter test`) laufen bei PRs und Pushes auf main (`tests.yml`).
+- Tageswechsel: nach Fehlern mit wachsendem Abstand (1 bis 15 min) weiterversuchen statt nach 6 Versuchen aufzugeben.
+- Bummelrunde: höchstens 1500 Häuser, 50 Geräte je Haus, 20 000 Stimmen (vorher 5000 × 2000).

@@ -39,8 +39,9 @@ type bummelReq struct {
 }
 
 const (
-	bummelMaxHaeuser = 5000
-	bummelMaxGeraete = 2000 // je Haus
+	bummelMaxHaeuser = 1500  // Liste der App: 1057 Einträge
+	bummelMaxGeraete = 50    // je Haus
+	bummelMaxStimmen = 20000 // insgesamt, weil jede Stimme die ganze Datei neu schreibt
 )
 
 var bummelGeraet = regexp.MustCompile(`^[a-z0-9]{16,64}$`)
@@ -157,14 +158,22 @@ func (b *Bummel) Setzen(geraet, haus string, st bummelStimme) error {
 			return errVoll
 		}
 		g = map[string]bummelStimme{}
-		b.stimmen[haus] = g
 	}
-	if _, da := g[geraet]; !da && len(g) >= bummelMaxGeraete {
+	if _, da := g[geraet]; !da && (len(g) >= bummelMaxGeraete || b.anzahl() >= bummelMaxStimmen) {
 		return errVoll
 	}
 	st.Tag = time.Now().In(Berlin).Format("2006-01-02")
 	g[geraet] = st
+	b.stimmen[haus] = g
 	return b.speichern()
+}
+
+// anzahl zählt alle gespeicherten Stimmen; mu muss gehalten sein.
+func (b *Bummel) anzahl() (n int) {
+	for _, g := range b.stimmen {
+		n += len(g)
+	}
+	return n
 }
 
 type fehlerText string
