@@ -1,4 +1,4 @@
-// Lieblingshaltestellen (D-66): das Feld unter der Karte lässt sich seitlich wischen. Erste Seite „in der Nähe“, je
+// Lieblingshaltestellen (D-68): das Feld unter der Karte lässt sich seitlich wischen. Erste Seite „in der Nähe“, je
 // Lieblingshaltestelle eine Seite mit ihren nächsten Abfahrten (egal wo man ist), hinten „hinzufügen“. Gespeichert in
 // lieblingshalte.json samt der zuletzt genutzten Seite; nur auf dem Gerät.
 import 'dart:convert';
@@ -47,6 +47,7 @@ class LieblingsHalte extends ChangeNotifier {
     seite = 0;
     geladen = false;
     _laedt = null;
+    _schreibt = Future.value(); // Ketten aus einem früheren Test (FakeAsync) werden nie fertig
   }
 
   static Future<File> _datei() async =>
@@ -226,12 +227,28 @@ class _HaltFelderState extends State<HaltFelder> {
           constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
           child: Row(children: [
             Expanded(
-              child: Text(_hinten ? 'Lieblingshaltestelle' : h?.name ?? 'Haltestellen in der Nähe',
-                  maxLines: h == null ? 2 : 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(_hinten ? 'Lieblingshaltestelle' : h?.name ?? 'Haltestellen in der Nähe',
+                    maxLines: h == null ? 2 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 4),
+                // Seitenanzeige (bei sehr vielen Haltestellen als Zahl); Wrap bricht bei großer Schrift um
+                Wrap(spacing: punkt * 2 / 3, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  if (_l.halte.length > 6)
+                    Text('${jetztSeite + 1}/${_l.halte.length + 2}', style: Theme.of(context).textTheme.bodySmall)
+                  else
+                    for (var i = 0; i <= _l.halte.length + 1; i++)
+                      Container(
+                        width: punkt,
+                        height: punkt,
+                        decoration: BoxDecoration(
+                            shape: BoxShape.circle, color: i == jetztSeite ? farbe.primary : farbe.outlineVariant),
+                      ),
+                  if (nurFahrplan) Text('nur Fahrplan', style: TextStyle(fontSize: 12, color: farbe.outline)),
+                ]),
+              ]),
             ),
-            if (nurFahrplan) Text('nur Fahrplan', style: TextStyle(fontSize: 12, color: farbe.outline)),
             if (h != null) ...[
               IconButton(
                 visualDensity: VisualDensity.compact,
@@ -242,19 +259,6 @@ class _HaltFelderState extends State<HaltFelder> {
               LieblingsNadel(h.ort),
             ],
             const SizedBox(width: 8),
-            // Seitenanzeige; bei sehr vielen Haltestellen als Zahl
-            if (_l.halte.length > 6)
-              Text('${jetztSeite + 1}/${_l.halte.length + 2}', style: Theme.of(context).textTheme.bodySmall)
-            else
-              for (var i = 0; i <= _l.halte.length + 1; i++)
-                Container(
-                  width: punkt,
-                  height: punkt,
-                  margin: EdgeInsets.symmetric(horizontal: punkt / 3),
-                  decoration: BoxDecoration(
-                      shape: BoxShape.circle, color: i == jetztSeite ? farbe.primary : farbe.outlineVariant),
-                ),
-            const SizedBox(width: 12),
           ]),
         ),
       ),

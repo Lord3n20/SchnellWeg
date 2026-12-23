@@ -1181,12 +1181,16 @@ class _StartState extends State<Start> with WidgetsBindingObserver, RouteAware {
                 Text('nur Fahrplan', style: TextStyle(fontSize: 12, color: farbe.outline)),
               LieblingsNadel(halt.ort),
               FavoritStern(halt.ort),
-              TextButton.icon(
-                onPressed: () => _zielSetzen(halt.ort),
-                icon: const Icon(Icons.directions, size: 18),
-                label: const Text('Hierhin'),
-              ),
-              IconButton(icon: const Icon(Icons.close), tooltip: 'Schließen', onPressed: _haltZu),
+              IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.directions),
+                  tooltip: 'Hierhin',
+                  onPressed: () => _zielSetzen(halt.ort)),
+              IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Schließen',
+                  onPressed: _haltZu),
             ]),
           ),
           Expanded(

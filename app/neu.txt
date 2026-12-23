@@ -1,1 +1,1 @@
-Neu: Knopf „Route zeigen“ auf der Karte, kein Strich mehr zurück zum alten Start, und die Kartenkacheln der aktiven Route werden fürs Funkloch vorab geladen.
+Neu: Lieblingshaltestellen. Das Feld unter der Karte seitlich wischen, Haltestelle hinzufügen (oder mit der Stecknadel merken) und ihre Abfahrten immer parat haben.

@@ -32,3 +32,8 @@
   markiert sie), „Hierhin“ macht sie zum Ziel, Schließen/Zurück führt zur vorigen Ansicht; Antippen der Karte daneben → Punkt als Ziel.
 - Abfahrten-Abruf nur, solange die Startseite sichtbar ist (kein Hintergrund-Polling), Aktualisierung ≈ 30 s.
 - Server braucht dafür einen Endpunkt „nächste Abfahrten für Halte-IDs“ (gebündelt, eine Anfrage für alle Halte).
+
+## Lieblingshaltestellen (D-68)
+
+Das Feld unter der Karte seitlich wischen: in der Nähe → Lieblingshaltestellen → „hinzufügen“. Stecknadel = merken bzw.
+entfernen. Punkte unter dem Titel zeigen die Seite; die zuletzt genutzte bleibt stehen.
