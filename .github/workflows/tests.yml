@@ -1,0 +1,36 @@
+# Tests bei jedem PR und Push auf main, damit Fehler nicht erst beim Release-Tag auffallen. Gleiche Images und
+# Actions wie in den Release-Workflows.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: go vet + go test
+        working-directory: server
+        run: docker run --rm -v "$PWD":/src -v "$PWD/../config":/config -w /src golang:1.27.3-alpine@sha256:d200d2dd76b03a99b52651fd1325aff7dcd35422c35c01bac56571b0507f3deb sh -c "go vet ./... && go test ./..."
+
+  app:
+    runs-on: ubuntu-24.04
+    env:
+      FLUTTER_VERSION: 3.47.8 # wie app.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Flutter
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: flutter test
+        working-directory: app
+        run: |
+          ../scripts/wiederholen.sh flutter pub get
+          flutter test

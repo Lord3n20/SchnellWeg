@@ -233,24 +233,7 @@ func main() {
 	srv.Swap(p)
 
 	if *dayS == "" {
-		go func() {
-			for {
-				next := today().AddDate(0, 0, 1)
-				time.Sleep(time.Until(next))
-				for try := 0; ; try++ {
-					p, err := load(next)
-					if err == nil {
-						srv.Swap(p) // alter Plan wird frei, sobald die letzte Anfrage darauf fertig ist
-						break
-					}
-					log.Print("Fehler beim Tageswechsel: ", err)
-					if try == 5 {
-						break // alter Tag bleibt; Anfragen bekommen „anderer_betriebstag“
-					}
-					time.Sleep(time.Minute)
-				}
-			}
-		}()
+		go tageswechsel(day, today, load, srv.Swap, time.Sleep)
 	}
 
 	hs := &http.Server{
