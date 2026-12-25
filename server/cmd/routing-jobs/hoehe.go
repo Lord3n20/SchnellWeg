@@ -17,7 +17,6 @@ import (
 	"strings"
 
 	"github.com/paulmach/osm"
-	"github.com/paulmach/osm/osmpbf"
 
 	"github.com/Lord3n20/SchnellWeg/server/internal/jobs"
 )
@@ -205,27 +204,20 @@ func belagSchreiben(ctx context.Context, pbf, ziel string) (int, error) {
 		return 0, err
 	}
 	defer f.Close()
-	sc := osmpbf.New(ctx, f, 2)
-	defer sc.Close()
-	sc.SkipNodes, sc.SkipRelations = true, true
 	type weg struct {
 		id uint32
 		k  uint8
 	}
 	var wege []weg
-	for sc.Scan() {
-		w, ok := sc.Object().(*osm.Way)
-		if !ok {
-			continue
-		}
-		if k := belagKlasse(w.Tags); k != 0 {
-			if w.ID > math.MaxUint32 {
-				return 0, fmt.Errorf("Way-ID %d zu groß (renumber fehlt?)", w.ID)
+	if err := jobs.PBFWays(f, []string{"highway", "surface", "smoothness"}, func(id int64, tags osm.Tags) error {
+		if k := belagKlasse(tags); k != 0 {
+			if id > math.MaxUint32 {
+				return fmt.Errorf("Way-ID %d zu groß (renumber fehlt?)", id)
 			}
-			wege = append(wege, weg{uint32(w.ID), k})
+			wege = append(wege, weg{uint32(id), k})
 		}
-	}
-	if err := sc.Err(); err != nil {
+		return ctx.Err()
+	}); err != nil {
 		return 0, err
 	}
 	if len(wege) < 100 {
