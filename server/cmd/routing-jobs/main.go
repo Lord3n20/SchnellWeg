@@ -8,7 +8,7 @@
 //	gtfs      Fahrpläne von gtfs.de laden (ETag), Nahverkehr auf gtfs_box schneiden, mit dem RAPTOR-Lader prüfen
 //	          → gtfs/current/{sr_gtfs,de_rv,de_fv}.zip
 //	osm       nur wenn der Stand älter als osm_tage ist: Geofabrik-Ausschnitte laden (ETag + md5), mit osmconvert auf config/region.geojson schneiden
-//	          zusammenführen und mit osmium neu nummerieren → osm/current/region.osm.pbf
+//	          paarweise zusammenführen und neu nummerieren → osm/current/region.osm.pbf
 //	valhalla  Valhalla-Tiles aus osm/current bauen und mit Testrouten prüfen → valhalla/current/tiles.tar;
 //	          danach wird das Valhalla-Add-on neu gestartet, falls es läuft
 //	footpaths Umstiegswege zwischen nahen Halten (GTFS-Stand) mit einem kurz gestarteten Valhalla auf dem
@@ -39,6 +39,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -250,20 +251,31 @@ func jobOSM(ctx context.Context, w *jobs.Watch) (string, error) {
 		}
 		cuts = append(cuts, out)
 	}
-	merged := filepath.Join(r.Dir, "zusammen.osm.pbf")
-	if err := cmd(ctx, logf, "osmconvert", append(cuts, "-o="+merged)...); err != nil {
-		return "", err
-	}
-	for _, c := range cuts {
-		os.Remove(c)
+	// Paarweise zusammenführen: osmconvert hält je Eingabe rund 200 MB, alle neun auf einmal brauchten 1,8 GB.
+	for n := 0; len(cuts) > 1; n++ {
+		m := filepath.Join(r.Dir, fmt.Sprintf("misch%d.o5m", n))
+		if err := cmd(ctx, logf, "osmconvert", cuts[0], cuts[1], "-o="+m); err != nil {
+			return "", err
+		}
+		os.Remove(cuts[0])
+		os.Remove(cuts[1])
+		cuts = append(cuts[2:], m)
 	}
 	// IDs ab 1 neu nummerieren: Valhalla legt Bitsets über den ganzen OSM-ID-Raum an (gemessen 27.10.:
-	// 2,9 GB beim Tile-Bau mit Original-IDs, 1,2 GB nach renumber). Puffergrößen per OSMIUM_* im Image.
-	pbf := filepath.Join(r.Dir, "region.osm.pbf")
-	if err := cmd(ctx, logf, "osmium", "renumber", "-o", pbf, merged); err != nil {
+	// 2,9 GB beim Tile-Bau mit Original-IDs, 1,2 GB nach renumber).
+	nummeriert := filepath.Join(r.Dir, "region.o5m")
+	if err := renumberFile(nummeriert, cuts[0]); err != nil {
 		return "", err
 	}
-	os.Remove(merged)
+	os.Remove(cuts[0])
+	if ctx.Err() != nil {
+		return "", context.Cause(ctx)
+	}
+	pbf := filepath.Join(r.Dir, "region.osm.pbf")
+	if err := cmd(ctx, logf, "osmconvert", nummeriert, "-o="+pbf); err != nil {
+		return "", err
+	}
+	os.Remove(nummeriert)
 	nodes, ways, err := osmStats(ctx, pbf)
 	if err != nil {
 		return "", err
@@ -283,6 +295,25 @@ func jobOSM(ctx context.Context, w *jobs.Watch) (string, error) {
 	}
 	ok = true
 	return fmt.Sprintf("Stand %s, %d MB, %d Knoten, %d Wege", r.ID, st.Size()>>20, nodes, ways), nil
+}
+
+func renumberFile(dst, src string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	// ID-Mengen ~350 MB: das GOMEMLIMIT des Add-ons (100 MiB) ließe den GC sonst dauernd laufen.
+	defer debug.SetMemoryLimit(debug.SetMemoryLimit(700 << 20))
+	defer debug.FreeOSMemory()
+	if err := errors.Join(jobs.RenumberO5M(out, in), out.Close()); err != nil {
+		return fmt.Errorf("renumber: %w", err)
+	}
+	return nil
 }
 
 func inputSig(files []string, extra ...string) string {
@@ -361,21 +392,19 @@ func jobValhalla(ctx context.Context, w *jobs.Watch) (string, error) {
 		return "", err
 	}
 	pbf := filepath.Join(osm, "region.osm.pbf")
-	steps := []struct {
-		name string
-		args []string
-	}{
-		{"valhalla_build_admins", []string{"-c", conf, pbf}},
-		{"valhalla_build_tiles", []string{"-c", conf, pbf}},
-		{"valhalla_build_extract", []string{"-c", conf}},
-	}
+	steps := valhallaSteps(conf, pbf, *concurrency)
 	var times []string
-	for _, s := range steps {
+	var sum time.Duration
+	for i, s := range steps {
 		t := time.Now()
 		if err := cmd(ctx, logf, s.name, s.args...); err != nil {
 			return "", err
 		}
-		times = append(times, fmt.Sprintf("%s %v", strings.TrimPrefix(s.name, "valhalla_build_"), time.Since(t).Round(time.Second)))
+		sum += time.Since(t)
+		if i+1 == len(steps) || steps[i+1].name != s.name { // Abschnitte von build_tiles zusammenzählen
+			times = append(times, fmt.Sprintf("%s %v", strings.TrimPrefix(s.name, "valhalla_build_"), sum.Round(time.Second)))
+			sum = 0
+		}
 	}
 	// Nur tiles.tar wird im Betrieb gebraucht (mmap); Einzel-Tiles und admin.sqlite wieder weg.
 	os.RemoveAll(tiles)
@@ -399,6 +428,34 @@ func jobValhalla(ctx context.Context, w *jobs.Watch) (string, error) {
 	}
 	ok = true
 	return fmt.Sprintf("Stand %s aus OSM %s, tiles.tar %d MB, %d Belag-Wege (%s)", r.ID, osmID, st.Size()>>20, belag, strings.Join(times, ", ")), nil
+}
+
+type valhallaStep struct {
+	name string
+	args []string
+}
+
+// valhallaSteps startet jeden Bauabschnitt als eigenen Prozess: in einem Prozess sammelt sich der Speicher
+// aller Abschnitte an (gemessen 25.12.: 2,0 GB, einzeln höchstens 1,2 GB). Die Abschnitte reichen ihre
+// Zwischenstände über Dateien im Tile-Ordner weiter.
+func valhallaSteps(conf, pbf string, threads int) []valhallaStep {
+	steps := []valhallaStep{{"valhalla_build_admins", []string{"-c", conf, pbf}}}
+	for _, st := range [][2]string{
+		{"initialize", "parseways"}, {"parserelations", "parserelations"}, {"parsenodes", "parsenodes"},
+		{"constructedges", "constructedges"}, {"build", "build"}, {"enhance", "enhance"}, {"filter", "filter"},
+		{"transit", "transit"}, {"bss", "bss"}, {"hierarchy", "hierarchy"}, {"shortcuts", "shortcuts"},
+		{"elevation", "elevation"}, {"restrictions", "restrictions"}, {"validate", "cleanup"},
+	} {
+		j := min(threads, 2)
+		// Je Thread eigener Speicher (gemessen 25.12.): restrictions 1,4 → 0,9 GB, parse 1,2 → 1,06 GB mit einem.
+		switch st[0] {
+		case "initialize", "parsenodes", "restrictions":
+			j = 1
+		}
+		steps = append(steps, valhallaStep{"valhalla_build_tiles",
+			[]string{"-c", conf, "-j", strconv.Itoa(j), "-s", st[0], "-e", st[1], pbf}})
+	}
+	return append(steps, valhallaStep{"valhalla_build_extract", []string{"-c", conf}})
 }
 
 // Testrouten zwischen neutralen Orten: Fußweg in Aachen, Auto bis Köln und nach Maastricht (deckt den Rand ab).

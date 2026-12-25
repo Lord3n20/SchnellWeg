@@ -129,6 +129,10 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   nummeriert die IDs mit `osmium renumber` (kleine Warteschlangen per `OSMIUM_*`) neu: renumber 1,4 GB, admins
   0,6 GB, tiles 1,2 GB. OSM-IDs gehen dabei verloren; für Routing egal.
 - Status: umgesetzt (0.1.1), Messung der ganzen Kette im Add-on folgt.
+- **Nachtrag 25.12. (0.1.22):** Der Lauf scheiterte am Speicherbudget (1144 MB). `osmconvert` führt die Ausschnitte
+  jetzt paarweise zusammen (9 auf einmal: 1,8 GB), eine eigene Umnummerierung über o5m ersetzt `osmium renumber`
+  (> 1,7 GB; OSM-Job jetzt Spitze 686 MB). Jeder Abschnitt von `valhalla_build_tiles` läuft als eigener Prozess
+  (in einem Prozess 2,0 GB), Parsen und restrictions mit einem Thread, `MALLOC_ARENA_MAX=1`.
 - **Job `gtfs` + täglicher Lauf (27.10. abends, routing-jobs 0.1.4, routing-core 0.1.6):** lädt `de_nv`/`de_rv`/`de_fv`
   von gtfs.de (ETag), schneidet `de_nv` wie bisher auf die StädteRegion-Box `5.95,50.48,6.45,50.93` (Option
   `gtfs_box`; Go-Port von `gtfs_bbox.py`, gleiches Ergebnis: 15 388 Fahrten, 7 119 Halte) und prüft mit dem
