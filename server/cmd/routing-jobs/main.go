@@ -392,21 +392,19 @@ func jobValhalla(ctx context.Context, w *jobs.Watch) (string, error) {
 		return "", err
 	}
 	pbf := filepath.Join(osm, "region.osm.pbf")
-	steps := []struct {
-		name string
-		args []string
-	}{
-		{"valhalla_build_admins", []string{"-c", conf, pbf}},
-		{"valhalla_build_tiles", []string{"-c", conf, pbf}},
-		{"valhalla_build_extract", []string{"-c", conf}},
-	}
+	steps := valhallaSteps(conf, pbf, *concurrency)
 	var times []string
-	for _, s := range steps {
+	var sum time.Duration
+	for i, s := range steps {
 		t := time.Now()
 		if err := cmd(ctx, logf, s.name, s.args...); err != nil {
 			return "", err
 		}
-		times = append(times, fmt.Sprintf("%s %v", strings.TrimPrefix(s.name, "valhalla_build_"), time.Since(t).Round(time.Second)))
+		sum += time.Since(t)
+		if i+1 == len(steps) || steps[i+1].name != s.name { // Abschnitte von build_tiles zusammenzählen
+			times = append(times, fmt.Sprintf("%s %v", strings.TrimPrefix(s.name, "valhalla_build_"), sum.Round(time.Second)))
+			sum = 0
+		}
 	}
 	// Nur tiles.tar wird im Betrieb gebraucht (mmap); Einzel-Tiles und admin.sqlite wieder weg.
 	os.RemoveAll(tiles)
@@ -430,6 +428,32 @@ func jobValhalla(ctx context.Context, w *jobs.Watch) (string, error) {
 	}
 	ok = true
 	return fmt.Sprintf("Stand %s aus OSM %s, tiles.tar %d MB, %d Belag-Wege (%s)", r.ID, osmID, st.Size()>>20, belag, strings.Join(times, ", ")), nil
+}
+
+type valhallaStep struct {
+	name string
+	args []string
+}
+
+// valhallaSteps startet jeden Bauabschnitt als eigenen Prozess: in einem Prozess sammelt sich der Speicher
+// aller Abschnitte an (gemessen 25.12.: 2,0 GB, einzeln höchstens 1,2 GB). Die Abschnitte reichen ihre
+// Zwischenstände über Dateien im Tile-Ordner weiter.
+func valhallaSteps(conf, pbf string, threads int) []valhallaStep {
+	steps := []valhallaStep{{"valhalla_build_admins", []string{"-c", conf, pbf}}}
+	for _, st := range [][2]string{
+		{"initialize", "parseways"}, {"parserelations", "parserelations"}, {"parsenodes", "parsenodes"},
+		{"constructedges", "constructedges"}, {"build", "build"}, {"enhance", "enhance"}, {"filter", "filter"},
+		{"transit", "transit"}, {"bss", "bss"}, {"hierarchy", "hierarchy"}, {"shortcuts", "shortcuts"},
+		{"elevation", "elevation"}, {"restrictions", "restrictions"}, {"validate", "cleanup"},
+	} {
+		j := min(threads, 2)
+		if st[0] == "restrictions" { // je Thread ein eigener Tile-Cache: 2 Threads 1,4 GB, einer 0,9 GB
+			j = 1
+		}
+		steps = append(steps, valhallaStep{"valhalla_build_tiles",
+			[]string{"-c", conf, "-j", strconv.Itoa(j), "-s", st[0], "-e", st[1], pbf}})
+	}
+	return append(steps, valhallaStep{"valhalla_build_extract", []string{"-c", conf}})
 }
 
 // Testrouten zwischen neutralen Orten: Fußweg in Aachen, Auto bis Köln und nach Maastricht (deckt den Rand ab).
