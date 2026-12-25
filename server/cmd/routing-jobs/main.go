@@ -447,7 +447,9 @@ func valhallaSteps(conf, pbf string, threads int) []valhallaStep {
 		{"elevation", "elevation"}, {"restrictions", "restrictions"}, {"validate", "cleanup"},
 	} {
 		j := min(threads, 2)
-		if st[0] == "restrictions" { // je Thread ein eigener Tile-Cache: 2 Threads 1,4 GB, einer 0,9 GB
+		// Je Thread eigener Speicher (gemessen 25.12.): restrictions 1,4 → 0,9 GB, parse 1,2 → 1,06 GB mit einem.
+		switch st[0] {
+		case "initialize", "parsenodes", "restrictions":
 			j = 1
 		}
 		steps = append(steps, valhallaStep{"valhalla_build_tiles",
