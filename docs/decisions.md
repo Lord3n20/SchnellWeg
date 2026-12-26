@@ -133,6 +133,10 @@ Format: Entscheidung · Begründung · verworfene Alternativen · Messwerte · S
   jetzt paarweise zusammen (9 auf einmal: 1,8 GB), eine eigene Umnummerierung über o5m ersetzt `osmium renumber`
   (> 1,7 GB; OSM-Job jetzt Spitze 686 MB). Jeder Abschnitt von `valhalla_build_tiles` läuft als eigener Prozess
   (in einem Prozess 2,0 GB), Parsen und restrictions mit einem Thread, `MALLOC_ARENA_MAX=1`.
+- **Nachtrag 26.12. (0.1.23):** `osmconvert` schreibt sehr große PBF-Blöcke (bis 30 MB roh, `osmium` früher bis 4 MB).
+  libosmium hielt davon je 20 dekodiert vor, `parseways` brauchte rund 3,4 GB (davon Swap). Mit
+  `OSMIUM_MAX_*_QUEUE_SIZE=2` und `OSMIUM_POOL_THREADS=1` sind es 0,8 GB. Fußwege rechnen über alle Halte, nicht
+  nur die am Lauftag bedienten (Feiertag: zu wenige Paare).
 - **Job `gtfs` + täglicher Lauf (27.10. abends, routing-jobs 0.1.4, routing-core 0.1.6):** lädt `de_nv`/`de_rv`/`de_fv`
   von gtfs.de (ETag), schneidet `de_nv` wie bisher auf die StädteRegion-Box `5.95,50.48,6.45,50.93` (Option
   `gtfs_box`; Go-Port von `gtfs_bbox.py`, gleiches Ergebnis: 15 388 Fahrten, 7 119 Halte) und prüft mit dem
