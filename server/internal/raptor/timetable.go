@@ -242,6 +242,54 @@ func Load(paths []string, day time.Time, maxWalkM float64) (*Timetable, error) {
 	return tt, nil
 }
 
+// LoadHalte liest für die Fußweg-Rechnung nur die Halte, an denen laut stop_times an irgendeinem Tag gehalten wird,
+// samt ihren Nachbarn (kein Fahrplan: Routen bleiben leer). Unabhängig vom Lauftag, sonst fehlen an Feiertagen
+// Halte in der CSV (26.12.: ein Drittel weniger Wege). ":fern" an einem Pfad wird ignoriert.
+func LoadHalte(paths []string, maxWalkM float64) (*Timetable, error) {
+	tt := &Timetable{StopIndex: map[string]int32{}}
+	var bedient []bool
+	for i, p := range paths {
+		p, _ = strings.CutSuffix(p, ":fern")
+		z, err := zip.OpenReader(p)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		pre := strconv.Itoa(i) + ":"
+		err = tt.loadStops(z, pre)
+		if err == nil {
+			bedient = append(bedient, make([]bool, len(tt.Stops)-len(bedient))...)
+			err = each(z, "stop_times.txt", func(g func(string) string) {
+				if s, ok := tt.StopIndex[pre+g("stop_id")]; ok {
+					bedient[s] = true
+				}
+			})
+		}
+		z.Close()
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+	}
+	tt.StopRoutes = make([][]int32, len(tt.Stops))
+	for i, b := range bedient {
+		if b {
+			tt.StopRoutes[i] = []int32{0} // Marke für buildFootpaths
+		}
+	}
+	tt.buildFootpaths(maxWalkM)
+	clear(tt.StopRoutes)
+	return tt, nil
+}
+
+func (tt *Timetable) loadStops(z *zip.ReadCloser, pre string) error {
+	return each(z, "stops.txt", func(g func(string) string) {
+		lat, _ := strconv.ParseFloat(g("stop_lat"), 64)
+		lon, _ := strconv.ParseFloat(g("stop_lon"), 64)
+		id := pre + g("stop_id")
+		tt.StopIndex[id] = int32(len(tt.Stops))
+		tt.Stops = append(tt.Stops, Stop{id, strings.Clone(g("stop_name")), lat, lon})
+	})
+}
+
 // loadFeed liest Halte und die Fahrten des Tages (und Vortags-Fahrten nach Mitternacht) eines Feeds.
 func (tt *Timetable) loadFeed(path, pre string, day time.Time, fern bool) ([]*trip, error) {
 	z, err := zip.OpenReader(path)
@@ -249,13 +297,7 @@ func (tt *Timetable) loadFeed(path, pre string, day time.Time, fern bool) ([]*tr
 		return nil, err
 	}
 	defer z.Close()
-	if err := each(z, "stops.txt", func(g func(string) string) {
-		lat, _ := strconv.ParseFloat(g("stop_lat"), 64)
-		lon, _ := strconv.ParseFloat(g("stop_lon"), 64)
-		id := pre + g("stop_id")
-		tt.StopIndex[id] = int32(len(tt.Stops))
-		tt.Stops = append(tt.Stops, Stop{id, strings.Clone(g("stop_name")), lat, lon})
-	}); err != nil {
+	if err := tt.loadStops(z, pre); err != nil {
 		return nil, err
 	}
 	// Bit 1: verkehrt am Tag, Bit 2: verkehrt am Vortag (nur Teile nach Mitternacht zählen)

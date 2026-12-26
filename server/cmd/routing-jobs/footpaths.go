@@ -38,15 +38,14 @@ func jobFootpaths(ctx context.Context, w *jobs.Watch) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sig := fmt.Sprintf("gtfs=%s;valhalla=%s;kmh=%v;walk=%d;box=%s", filepath.Base(gtfs), filepath.Base(vh), footKMH, footWalkM, *gtfsBox)
+	sig := fmt.Sprintf("gtfs=%s;valhalla=%s;kmh=%v;walk=%d;box=%s;halte=alle", filepath.Base(gtfs), filepath.Base(vh), footKMH, footWalkM, *gtfsBox)
 	cur := jobs.Current(*dir, "footpaths")
 	if !*force && cur != "" && jobs.ReadStamp(cur, "eingang") == sig {
 		return "GTFS- und Tile-Stand schon gerechnet", errSkip
 	}
 
-	y, m, d := time.Now().Date()
-	tt, err := raptor.Load([]string{filepath.Join(gtfs, "sr_gtfs.zip"), filepath.Join(gtfs, "de_rv.zip"),
-		filepath.Join(gtfs, "de_fv.zip") + ":fern"}, time.Date(y, m, d, 0, 0, 0, 0, time.Local), footWalkM)
+	tt, err := raptor.LoadHalte([]string{filepath.Join(gtfs, "sr_gtfs.zip"), filepath.Join(gtfs, "de_rv.zip"),
+		filepath.Join(gtfs, "de_fv.zip")}, footWalkM)
 	if err != nil {
 		return "", fmt.Errorf("GTFS: %w", err)
 	}
