@@ -38,15 +38,14 @@ func jobFootpaths(ctx context.Context, w *jobs.Watch) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sig := fmt.Sprintf("gtfs=%s;valhalla=%s;kmh=%v;walk=%d;box=%s", filepath.Base(gtfs), filepath.Base(vh), footKMH, footWalkM, *gtfsBox)
+	sig := fmt.Sprintf("gtfs=%s;valhalla=%s;kmh=%v;walk=%d;box=%s;halte=alle", filepath.Base(gtfs), filepath.Base(vh), footKMH, footWalkM, *gtfsBox)
 	cur := jobs.Current(*dir, "footpaths")
 	if !*force && cur != "" && jobs.ReadStamp(cur, "eingang") == sig {
 		return "GTFS- und Tile-Stand schon gerechnet", errSkip
 	}
 
-	y, m, d := time.Now().Date()
-	tt, err := raptor.Load([]string{filepath.Join(gtfs, "sr_gtfs.zip"), filepath.Join(gtfs, "de_rv.zip"),
-		filepath.Join(gtfs, "de_fv.zip") + ":fern"}, time.Date(y, m, d, 0, 0, 0, 0, time.Local), footWalkM)
+	tt, err := raptor.LoadHalte([]string{filepath.Join(gtfs, "sr_gtfs.zip"), filepath.Join(gtfs, "de_rv.zip"),
+		filepath.Join(gtfs, "de_fv.zip")}, footWalkM)
 	if err != nil {
 		return "", fmt.Errorf("GTFS: %w", err)
 	}
@@ -90,7 +89,9 @@ func jobFootpaths(ctx context.Context, w *jobs.Watch) (string, error) {
 	if err := os.WriteFile(conf, out, 0o644); err != nil {
 		return "", err
 	}
-	threads := max(*concurrency/2, 1)
+	// Ein Thread: jeder weitere hält in valhalla_service eigene Suchpuffer (2 Threads: 1,5 GB, 1 Thread: 0,8 GB,
+	// dafür 8,5 statt 5 min).
+	const threads = 1
 	// Das Dienstprotokoll (~1 MB je Lauf, eine Zeile je Anfrage) wird nicht gebraucht; Fehler meldet matrix().
 	stop, err := startValhalla(ctx, conf, os.DevNull, threads)
 	if err != nil {

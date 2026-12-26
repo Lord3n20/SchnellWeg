@@ -73,3 +73,29 @@ func TestEigenLadenUndFiltern(t *testing.T) {
 		t.Fatalf("ohne Fernbus: Ankunft %d", got)
 	}
 }
+
+// Fußwege dürfen nicht am Lauftag hängen: LoadHalte nimmt jeden je bedienten Halt, unbediente nicht.
+func TestLoadHalte(t *testing.T) {
+	pfad := filepath.Join(t.TempDir(), "g.zip")
+	f, err := os.Create(pfad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := zip.NewWriter(f)
+	for n, inhalt := range map[string]string{
+		"stops.txt":      "stop_id,stop_name,stop_lat,stop_lon\na,A,50.770,6.08\nb,B,50.771,6.08\nc,C,50.772,6.08\n",
+		"stop_times.txt": "trip_id,arrival_time,departure_time,stop_id,stop_sequence\nt,08:00:00,08:00:00,a,1\nt,08:10:00,08:10:00,b,2\n",
+	} {
+		d, _ := w.Create(n)
+		d.Write([]byte(inhalt))
+	}
+	w.Close()
+	f.Close()
+	tt, err := LoadHalte([]string{pfad}, 400)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tt.Footpaths[0]) != 1 || tt.Footpaths[0][0].To != 1 || len(tt.Footpaths[1]) != 1 || len(tt.Footpaths[2]) != 0 {
+		t.Fatalf("Fußwege: %v", tt.Footpaths)
+	}
+}

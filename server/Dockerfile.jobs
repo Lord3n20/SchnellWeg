@@ -16,6 +16,9 @@ USER root
 RUN apt-get update && apt-get install -y --no-install-recommends osmctools && rm -rf /var/lib/apt/lists/*
 # Eine malloc-Arena: sonst hält jeder Thread der Bauprogramme eigenen freien Speicher fest (restrictions −0,2 GB).
 ENV MALLOC_ARENA_MAX=1
+# libosmium (in valhalla_build_*) hält sonst je 20 dekodierte PBF-Blöcke vor. osmconvert schreibt sehr große Blöcke
+# (bis 30 MB roh), parseways brauchte damit rund 3,4 GB; mit kurzen Warteschlangen 0,8 GB (D-14).
+ENV OSMIUM_MAX_INPUT_QUEUE_SIZE=2 OSMIUM_MAX_OSMDATA_QUEUE_SIZE=2 OSMIUM_POOL_THREADS=1
 COPY config/region.geojson /etc/schnellweg/region.geojson
 COPY --from=build /routing-jobs /usr/local/bin/routing-jobs
 ENTRYPOINT ["/usr/local/bin/routing-jobs", "-options", "/data/options.json", "-dir", "/config"]
