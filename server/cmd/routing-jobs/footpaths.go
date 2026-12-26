@@ -89,7 +89,9 @@ func jobFootpaths(ctx context.Context, w *jobs.Watch) (string, error) {
 	if err := os.WriteFile(conf, out, 0o644); err != nil {
 		return "", err
 	}
-	threads := max(*concurrency/2, 1)
+	// Ein Thread: jeder weitere hält in valhalla_service eigene Suchpuffer (2 Threads: 1,5 GB, 1 Thread: 0,8 GB,
+	// dafür 8,5 statt 5 min).
+	const threads = 1
 	// Das Dienstprotokoll (~1 MB je Lauf, eine Zeile je Anfrage) wird nicht gebraucht; Fehler meldet matrix().
 	stop, err := startValhalla(ctx, conf, os.DevNull, threads)
 	if err != nil {
